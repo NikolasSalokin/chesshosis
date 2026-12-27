@@ -69,7 +69,11 @@ func _ready() -> void:
 	_apply_camera(_logic.side_to_move, false)
 	$MenuLayer/MenuButton.pressed.connect(_on_menu_pressed)
 	if GameState.mode == "bot":
-		_bot = Bot.new(GameState.bot_difficulty)
+		if GameState.bot_difficulty == "adaptive":
+			_bot = Bot.new(Bot.Difficulty.MEDIUM)
+			_bot.set_skill(GameState.bot_skill)
+		else:
+			_bot = Bot.new(GameState.bot_difficulty)
 		_bot_color = Logic.WHITE if _player_color == Logic.BLACK else Logic.BLACK
 		_apply_camera(_player_color, false)
 	elif GameState.mode == "online":
@@ -981,10 +985,27 @@ func _update_status() -> void:
 # ---------------------------------------------------------------- конец партии
 
 func _check_game_end() -> void:
-	if _logic.last_result == Logic.RESULT_PLAYING:
+	if _logic.last_result == Logic.RESULT_PLAYING or _game_over:
 		return
 	_game_over = true
+	_record_bot_game_result()
 	_build_result(_logic.last_result)
+
+
+## Адаптивный бот в 2D подстраивает навык по результату партии; победа
+## над ботом средней сложности открывает особые 2D-режимы.
+func _record_bot_game_result() -> void:
+	if _bot == null or GameState.mode != "bot":
+		return
+	var draw: bool = _logic.last_result != Logic.RESULT_CHECKMATE
+	var player_won := false
+	if not draw:
+		player_won = Logic.opposite(_logic.side_to_move) == _player_color
+	var adaptive: bool = GameState.bot_difficulty == "adaptive"
+	if adaptive:
+		GameState.record_bot_game(player_won, draw)
+	if player_won and (adaptive or GameState.bot_difficulty == "medium"):
+		GameState.unlock_special_modes()
 
 
 func _build_result(result: int) -> void:

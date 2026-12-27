@@ -113,6 +113,33 @@ func set_difficulty(level) -> void:
 	random_move_chance = preset["random_move_chance"]
 
 
+## Адаптивный режим: плавно выставляет силу по навыку 0..100.
+## 0 совпадает с EASY, 50 — с MEDIUM, 100 — с HARD.
+func set_skill(skill: float) -> void:
+	var s := clampf(skill, 0.0, 100.0)
+	if s <= 50.0:
+		var t := s / 50.0
+		time_limit_ms = int(round(lerpf(400.0, 800.0, t)))
+		use_quiescence = s >= 25.0
+		eval_noise = lerpf(90.0, 20.0, t)
+		random_move_chance = lerpf(0.25, 0.0, t)
+	else:
+		var t := (s - 50.0) / 50.0
+		time_limit_ms = int(round(lerpf(800.0, 2000.0, t)))
+		use_quiescence = true
+		eval_noise = lerpf(20.0, 0.0, t)
+		random_move_chance = 0.0
+	if s < 25.0:
+		difficulty = Difficulty.EASY
+		depth = 1
+	elif s < 75.0:
+		difficulty = Difficulty.MEDIUM
+		depth = 2
+	else:
+		difficulty = Difficulty.HARD
+		depth = 3
+
+
 ## Имя текущего уровня сложности: "easy", "medium" или "hard".
 func get_difficulty_name() -> String:
 	return DIFFICULTY_NAMES.get(difficulty, "")

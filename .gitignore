@@ -5,3 +5,5 @@ build/
 server/node_modules/
 /Chesshosis.exe
 /Chesshosis.x86_64
+.serena/
+*.blend1

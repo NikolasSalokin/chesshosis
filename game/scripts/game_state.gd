@@ -42,6 +42,12 @@ var current_account_id := ""
 ## Куплена ли у торговца базовая колода фигур. Пока false, в партиях
 ## 2D/3D у игрока на доске только его король, а у противника — все фигуры.
 var base_deck_bought := false
+## Открыты ли особые 2D-режимы (модификаторы и случайные события).
+## Открываются после победы над ботом средней сложности.
+var special_modes_unlocked := false
+## Навык адаптивного 2D-бота для этого аккаунта: 0 — лёгкий, 50 — средний,
+## 100 — сложный. Меняется после партий с адаптивным ботом.
+var bot_skill := 50.0
 var equipped_stickers: Array[String] = []
 ## Место каждой наклейки: id -> {"y": float, "yaw_deg": float, "rot_deg": float}.
 ## Нет записи — используется место по умолчанию из stickers.json.
@@ -182,6 +188,8 @@ func create_account(nickname: String, color: String) -> Dictionary:
 	if FileAccess.file_exists(paint_path):
 		DirAccess.remove_absolute(paint_abs)
 	base_deck_bought = false
+	special_modes_unlocked = false
+	bot_skill = 50.0
 	equipped_stickers.clear()
 	sticker_placements.clear()
 	load_paint()
@@ -232,6 +240,8 @@ func delete_account(id: String) -> bool:
 		profile_path = PROFILE_PATH
 		paint_path = PAINT_PATH
 		base_deck_bought = false
+		special_modes_unlocked = false
+		bot_skill = 50.0
 		equipped_stickers.clear()
 		sticker_placements.clear()
 		load_paint()
@@ -247,11 +257,17 @@ func load_profile() -> void:
 	equipped_stickers.clear()
 	sticker_placements.clear()
 	base_deck_bought = false
+	special_modes_unlocked = false
+	bot_skill = 50.0
 	if FileAccess.file_exists(profile_path):
 		var text := FileAccess.get_file_as_string(profile_path)
 		var data = JSON.parse_string(text)
 		if data is Dictionary:
 			base_deck_bought = bool(data.get("base_deck_bought", false))
+			special_modes_unlocked = bool(data.get("special_modes_unlocked", false))
+			var raw_skill = data.get("bot_skill", 50.0)
+			if raw_skill is float or raw_skill is int:
+				bot_skill = clampf(float(raw_skill), 0.0, 100.0)
 		if data is Dictionary and data.get("stickers", []) is Array:
 			for raw in data["stickers"]:
 				var id := str(raw)
@@ -278,6 +294,8 @@ func save_profile() -> void:
 	var payload := {
 		"version": PROFILE_VERSION,
 		"base_deck_bought": base_deck_bought,
+		"special_modes_unlocked": special_modes_unlocked,
+		"bot_skill": bot_skill,
 		"stickers": equipped_stickers,
 		"placements": sticker_placements,
 	}
@@ -295,6 +313,32 @@ func buy_base_deck() -> void:
 		return
 	base_deck_bought = true
 	save_profile()
+
+
+func has_special_modes_unlocked() -> bool:
+	return special_modes_unlocked
+
+
+## Открыть особые 2D-режимы и сохранить прогресс аккаунта.
+func unlock_special_modes() -> void:
+	if special_modes_unlocked:
+		return
+	special_modes_unlocked = true
+	save_profile()
+
+
+## Записать результат партии против адаптивного бота: победа усиливает бота,
+## ничья/поражение — немного ослабляют, чтобы подстроиться под игрока.
+func record_bot_game(player_won: bool, draw: bool = false) -> void:
+	var prev := bot_skill
+	if player_won:
+		bot_skill = clampf(bot_skill + 10.0, 0.0, 100.0)
+	elif draw:
+		bot_skill = clampf(bot_skill - 2.0, 0.0, 100.0)
+	else:
+		bot_skill = clampf(bot_skill - 6.0, 0.0, 100.0)
+	if not is_equal_approx(prev, bot_skill):
+		save_profile()
 
 
 func has_sticker(id: String) -> bool:

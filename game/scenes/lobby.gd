@@ -61,6 +61,14 @@ const SHOP_ROOF_OPAQUE := 1.0
 const SHOP_ROOF_CLEAR := 0.08
 const SHOP_ROOF_FADE := 0.3
 const MERCHANT_COLOR := Color(0.72, 0.16, 0.12)
+## Хранитель 2D-портала: фиолетовая пешка в шляпе волшебника стоит рядом
+## с порталом (21,23) и спрашивает, куда отправить игрока.
+const GUIDE_PATH := "res://assets/models/red/pawn_red.glb"
+const GUIDE_CELL := Vector2i(20, 23)
+const GUIDE_COLOR := Color(0.56, 0.22, 0.86)
+const GUIDE_HEIGHT := 0.85
+const GUIDE_HAT_COLOR := Color(0.24, 0.10, 0.46)
+const GUIDE_HAT_BAND := Color(0.95, 0.78, 0.28)
 ## Гардероб 3×2 клетки: занимает клетки (20..21 × 25..27), центр (-3.0, 2.5).
 ## В Sculta фасад (+Y) экспортируется в Godot -Z, поэтому при rot_y = -PI/2
 ## дверь смотрит на восток (+X) — к спавну и кружку. Крыша — отдельная
@@ -168,6 +176,15 @@ var _merchant_btn_close: Button
 var _merchant_btn_back: Button
 var _merchant_btn_buy: Button
 var _merchant_open := false
+## Диалог хранителя 2D-портала: выбор обычного 2D или особых режимов.
+var _guide_dialog: PanelContainer
+var _guide_title: Label
+var _guide_body: Label
+var _guide_btn_classic: Button
+var _guide_btn_modifiers: Button
+var _guide_btn_events: Button
+var _guide_btn_close: Button
+var _guide_open := false
 ## Индекс маркера-портала под пешкой (-1 — не на портале) и флаг гардероба.
 var _portal_at := -1
 var _wardrobe_open := false
@@ -222,6 +239,7 @@ func _ready() -> void:
 	_build_lights()
 	_build_hud()
 	_create_teleport_markers()
+	_build_portal_guide()
 	_build_shop()
 	_build_wardrobe()
 	_player.global_position = _cell_stand_pos(_cell)
@@ -240,8 +258,8 @@ func _exit_tree() -> void:
 ## Курсор скрыт и вращает камеру, пока открыт не диалог/гардероб/меню и не
 ## уходим в другую сцену. В меню гардероба, диалоге торговца и по Escape курсор виден.
 func _update_mouse_capture() -> void:
-	_set_mouse_captured(not _merchant_open and not _wardrobe_open \
-		and not _teleporting and not _pause_open)
+	_set_mouse_captured(not _merchant_open and not _guide_open \
+		and not _wardrobe_open and not _teleporting and not _pause_open)
 
 
 func _set_mouse_captured(capture: bool) -> void:
@@ -606,6 +624,7 @@ func _build_hud() -> void:
 
 	_build_sticker_panel(layer)
 	_build_merchant_ui(layer)
+	_build_guide_ui(layer)
 
 
 ## Меню по Escape: «Настройки», «Вернуться в главное меню», «Выход».
@@ -613,7 +632,7 @@ func _build_hud() -> void:
 func _set_pause_open(open: bool) -> void:
 	if open == _pause_open:
 		return
-	if open and (_merchant_open or _wardrobe_open or _teleporting):
+	if open and (_merchant_open or _guide_open or _wardrobe_open or _teleporting):
 		return
 	_pause_open = open
 	if open:
