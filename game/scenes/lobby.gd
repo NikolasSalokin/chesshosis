@@ -185,6 +185,8 @@ var _guide_btn_modifiers: Button
 var _guide_btn_events: Button
 var _guide_btn_close: Button
 var _guide_open := false
+## Хранитель стоит на этой клетке: диалог открывается при входе пешки на клетку.
+var _guide_at := false
 ## Индекс маркера-портала под пешкой (-1 — не на портале) и флаг гардероба.
 var _portal_at := -1
 var _wardrobe_open := false
@@ -318,6 +320,7 @@ func _step_player(delta: float) -> void:
 			_check_teleport()
 			_check_shop()
 			_check_wardrobe()
+			_check_guide()
 		return
 
 	# Экранное направление: W — вверх (от камеры), D — вправо по экрану.
@@ -864,6 +867,122 @@ func _build_merchant_ui(layer: CanvasLayer) -> void:
 	_merchant_set_view("main")
 
 
+## Диалог хранителя 2D-портала: фиолетовая пешка у портала (21,23)
+## предлагает обычную 2D-партию или особые режимы.
+func _build_guide_ui(layer: CanvasLayer) -> void:
+	var dialog := PanelContainer.new()
+	dialog.name = "GuideDialog"
+	dialog.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.05, 0.14, 0.92)
+	style.set_corner_radius_all(16)
+	style.set_border_width_all(2)
+	style.border_color = Color(0.56, 0.22, 0.86, 0.85)
+	style.set_content_margin_all(20)
+	dialog.add_theme_stylebox_override("panel", style)
+	dialog.set_anchors_preset(Control.PRESET_CENTER)
+	dialog.custom_minimum_size = Vector2(420, 0)
+	dialog.offset_left = -210.0
+	dialog.offset_right = 210.0
+	dialog.offset_top = -150.0
+	dialog.offset_bottom = 150.0
+	layer.add_child(dialog)
+	_guide_dialog = dialog
+
+	var vb := VBoxContainer.new()
+	vb.name = "Body"
+	vb.add_theme_constant_override("separation", 12)
+	dialog.add_child(vb)
+
+	_guide_title = Label.new()
+	_guide_title.name = "Title"
+	_guide_title.text = "Хранитель 2D-портала"
+	_guide_title.add_theme_font_size_override("font_size", 22)
+	_guide_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_guide_title)
+
+	_guide_body = Label.new()
+	_guide_body.name = "Text"
+	_guide_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide_body.add_theme_font_size_override("font_size", 14)
+	_guide_body.modulate = Color(0.9, 0.88, 0.95, 0.95)
+	_guide_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(_guide_body)
+
+	var hb := HBoxContainer.new()
+	hb.name = "Buttons"
+	hb.add_theme_constant_override("separation", 10)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(hb)
+
+	_guide_btn_classic = _merchant_button("Обычная 2D", hb)
+	_guide_btn_modifiers = _merchant_button("Особые режимы", hb)
+	_guide_btn_events = _merchant_button("События", hb)
+	_guide_btn_close = _merchant_button("Закрыть", hb)
+	_guide_btn_classic.pressed.connect(_on_guide_classic_pressed)
+	_guide_btn_modifiers.pressed.connect(_on_guide_modifiers_pressed)
+	_guide_btn_events.pressed.connect(_on_guide_events_pressed)
+	_guide_btn_close.pressed.connect(_close_guide)
+
+
+func _guide_set_view() -> void:
+	var unlocked := GameState.has_special_modes_unlocked()
+	_guide_btn_modifiers.disabled = not unlocked
+	_guide_btn_events.disabled = not unlocked
+	if unlocked:
+		_guide_body.text = "Портал открыт. Обычная 2D и особые режимы доступны."
+	else:
+		_guide_body.text = "Портал ведёт в 2D. Особые режимы откроются\nпосле победы над ботом."
+
+
+func _open_guide() -> void:
+	if _guide_open:
+		return
+	_guide_open = true
+	_guide_dialog.visible = true
+	_interact_prompt.visible = false
+	_guide_set_view()
+	_update_mouse_capture()
+
+
+func _close_guide() -> void:
+	if not _guide_open:
+		return
+	_guide_open = false
+	_guide_dialog.visible = false
+	_update_interact_prompt()
+	_update_mouse_capture()
+
+
+func _on_guide_classic_pressed() -> void:
+	_close_guide()
+	GameState.mode = "bot"
+	GameState.variant = "classic"
+	GameState.bot_difficulty = "easy"
+	Transitions.goto_scene("res://scenes/main.tscn")
+
+
+func _on_guide_modifiers_pressed() -> void:
+	_close_guide()
+	GameState.mode = "bot"
+	GameState.variant = "modifiers"
+	Transitions.goto_scene("res://scenes/main.tscn")
+
+
+func _on_guide_events_pressed() -> void:
+	_close_guide()
+	GameState.mode = "bot"
+	GameState.variant = "events"
+	Transitions.goto_scene("res://scenes/main.tscn")
+
+
+func _check_guide() -> void:
+	_guide_at = _cell == GUIDE_CELL
+	if not _guide_at and _guide_open:
+		_close_guide()
+	_update_interact_prompt()
+
+
 func _merchant_button(text: String, parent: HBoxContainer) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -950,6 +1069,8 @@ func _update_interact_prompt() -> void:
 		text = "Пробел — открыть гардероб" if not _wardrobe_open else "Пробел — закрыть гардероб"
 	elif _portal_at >= 0:
 		text = "Пробел — перейти: %s" % str(_teleport_markers[_portal_at].get("label", "?"))
+	elif _guide_at:
+		text = "" if _guide_open else "Пробел — поговорить с хранителем"
 	_interact_prompt.visible = text != ""
 	if text != "":
 		_interact_prompt.text = text
@@ -2018,7 +2139,7 @@ func _build_merchant_hat(holder: Node3D) -> void:
 	hat.add_child(band)
 
 
-func _tint_merchant(root: Node) -> void:
+func _tint_merchant(root: Node, color: Color = MERCHANT_COLOR) -> void:
 	if root is MeshInstance3D:
 		var mi := root as MeshInstance3D
 		if mi.mesh != null:
@@ -2027,12 +2148,95 @@ func _tint_merchant(root: Node) -> void:
 				if src == null:
 					continue
 				var mat := src.duplicate() as StandardMaterial3D
-				mat.albedo_color = MERCHANT_COLOR
+				mat.albedo_color = color
 				mat.roughness = 0.45
 				mat.metallic = 0.0
 				mi.set_surface_override_material(i, mat)
 	for child in root.get_children():
-		_tint_merchant(child)
+		_tint_merchant(child, color)
+
+
+## Хранитель 2D-портала: фиолетовая пешка в шляпе волшебника рядом с порталом.
+func _build_portal_guide() -> void:
+	var holder := Node3D.new()
+	holder.name = "Guide"
+	holder.position = _cell_center(GUIDE_CELL)
+	add_child(holder)
+
+	var pawn: Node3D = (load(GUIDE_PATH) as PackedScene).instantiate()
+	pawn.name = "Pawn"
+	holder.add_child(pawn)
+	_tint_merchant(pawn, GUIDE_COLOR)
+	var aabb := _content_aabb(pawn)
+	if aabb.size.y > 0.0001:
+		var s := GUIDE_HEIGHT / aabb.size.y
+		pawn.scale = Vector3(s, s, s)
+		pawn.position = Vector3(
+			-aabb.get_center().x * s,
+			-aabb.position.y * s,
+			-aabb.get_center().z * s)
+
+	# Шляпа волшебника: конус + поля + золотая лента.
+	var hat := Node3D.new()
+	hat.name = "Hat"
+	hat.position = Vector3(0.0, GUIDE_HEIGHT - 0.02, 0.0)
+	holder.add_child(hat)
+
+	var hat_mat := StandardMaterial3D.new()
+	hat_mat.albedo_color = GUIDE_HAT_COLOR
+	hat_mat.roughness = 0.55
+	var band_mat := StandardMaterial3D.new()
+	band_mat.albedo_color = GUIDE_HAT_BAND
+	band_mat.metallic = 0.8
+	band_mat.roughness = 0.3
+
+	var brim := MeshInstance3D.new()
+	brim.name = "Brim"
+	var brim_cyl := CylinderMesh.new()
+	brim_cyl.top_radius = 0.16
+	brim_cyl.bottom_radius = 0.17
+	brim_cyl.height = 0.025
+	brim_cyl.radial_segments = 24
+	brim.mesh = brim_cyl
+	brim.material_override = hat_mat
+	hat.add_child(brim)
+
+	var cone := MeshInstance3D.new()
+	cone.name = "Cone"
+	var cone_cyl := CylinderMesh.new()
+	cone_cyl.top_radius = 0.0
+	cone_cyl.bottom_radius = 0.11
+	cone_cyl.height = 0.34
+	cone_cyl.radial_segments = 24
+	cone.mesh = cone_cyl
+	cone.material_override = hat_mat
+	cone.position = Vector3(0.0, 0.18, 0.0)
+	hat.add_child(cone)
+
+	var band := MeshInstance3D.new()
+	band.name = "Band"
+	var band_cyl := CylinderMesh.new()
+	band_cyl.top_radius = 0.115
+	band_cyl.bottom_radius = 0.115
+	band_cyl.height = 0.03
+	band_cyl.radial_segments = 24
+	band.mesh = band_cyl
+	band.material_override = band_mat
+	band.position = Vector3(0.0, 0.05, 0.0)
+	hat.add_child(band)
+
+	# Подпись хранителя.
+	var lbl := Label3D.new()
+	lbl.name = "GuideLabel"
+	lbl.text = "Хранитель"
+	lbl.font_size = 48
+	lbl.pixel_size = 0.004
+	lbl.outline_size = 14
+	lbl.modulate = Color(0.85, 0.75, 1.0)
+	lbl.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = Vector3(0.0, GUIDE_HEIGHT + 0.55, 0.0)
+	holder.add_child(lbl)
 
 
 func _prepare_roof_materials(root: Node, meshes: Array, mats: Array) -> void:
@@ -2171,6 +2375,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_close_merchant()
 		return
+	if _guide_open:
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):
+			_close_guide()
+		return
 	if _wardrobe_open:
 		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):
 			_wardrobe_open = false
@@ -2186,6 +2394,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_wardrobe_open = true
 			_update_sticker_panel()
 			_update_interact_prompt()
+		elif _guide_at:
+			_open_guide()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_set_pause_open(true)
