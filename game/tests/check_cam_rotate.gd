@@ -9,6 +9,9 @@ var _fail := 0
 
 func _init() -> void:
 	await process_frame
+	var gs = root.get_node_or_null("GameState")
+	if gs != null:
+		gs.base_deck_bought = true
 	var scene = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame

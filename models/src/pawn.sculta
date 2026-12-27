@@ -1,4 +1,4 @@
-# Pawn for chaoschess — Sculta-Pipe source
+# Pawn for chesshosis — Sculta-Pipe source
 # Classic turned pawn: 32-segment revolve base/neck + sphere head.
 # Unified height: 50 mm (original 44.5 mm, stretched along Z).
 # White: mat("ivory", color=(0.94,0.92,0.87), roughness=0.3)

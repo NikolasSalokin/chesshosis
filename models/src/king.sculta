@@ -1,4 +1,4 @@
-# King for chaoschess — Sculta-Pipe source
+# King for chesshosis — Sculta-Pipe source
 # Classic turned king: 64-segment revolve body + crown dome with 8 spikes + orb + cross.
 # Unified height: 50 mm (original 61.5 mm, scaled along Z).
 # White: mat("ivory", color=(0.94,0.92,0.87), roughness=0.3)

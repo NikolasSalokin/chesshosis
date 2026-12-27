@@ -30,8 +30,8 @@ func _init() -> void:
 	_check(current_path != "", "текущая сцена имеет путь")
 	tr.goto_scene(current_path)
 
-	# Дожидаемся конца перехода (cover 0.4 + reveal 0.55 + hold + запас).
-	await create_timer(1.8).timeout
+	# Дожидаемся конца перехода (покрытие + смена сцены + reveal + запас).
+	await create_timer(4.0).timeout
 
 	_check(tr._busy == false, "после перехода _busy сброшен")
 	_check(tr._veil.color.a < 0.05, "вуаль снова прозрачна (a=%.3f)" % tr._veil.color.a)

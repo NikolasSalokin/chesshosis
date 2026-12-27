@@ -1,6 +1,6 @@
-# AGENTS.md — ChaosChess
+# AGENTS.md — Chesshosis
 
-ChaosChess — шахматная игра на Godot 4 (GDScript) + онлайн-relay на Node.js.
+Chesshosis — шахматная игра на Godot 4 (GDScript) + онлайн-relay на Node.js.
 Этот файл читают агенты OpenCode, работающие в проекте (включая `local-coder`).
 
 ## С чего начинать задачу

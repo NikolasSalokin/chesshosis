@@ -2,29 +2,21 @@ extends Node3D
 
 const Logic := preload("res://scripts/chess_logic.gd")
 const Bot := preload("res://scripts/chess_bot.gd")
+const HistoryPanel := preload("res://scripts/history_panel.gd")
 
 const BOARD_PATH := "res://assets/models/board/board.glb"
+const COORD_FONT := "res://assets/fonts/NotoSans-Bold.ttf"
 const WHITE_DIR := "res://assets/models/white/"
 const BLACK_DIR := "res://assets/models/black/"
 const CELL := 0.04
 const PIECE_Y := 0.0132
-const OUTLINE_SHADER := "res://shaders/piece_outline.gdshader"
-# Толщина обводки по типу фигуры: разные силуэты читаются сверху по-разному.
-const OUTLINE_WIDTHS := {
-	"pawn": 0.0028,
-	"bishop": 0.0028,
-	"knight": 0.0028,
-	"rook": 0.0028,
-	"queen": 0.0028,
-	"king": 0.0028,
-}
+const COORD_Y := 0.0145   # чуть выше рамки доски (0.014), чтобы подписи не тонули в ней
 const MOVE_TIME := 0.25
 const BOT_MOVE_TIME := 0.7  # ход бота анимируем медленнее, чтобы был сопоставим с ходом игрока
 const MARKER_Y := 0.0136
 const PROMOTION_NAMES := {"queen": "Ферзь", "rook": "Ладья", "bishop": "Слон", "knight": "Конь"}
 
 var _board: Node3D
-var _outline_mats: Dictionary = {}
 var _pause_layer: CanvasLayer
 
 var _bot: RefCounted
@@ -43,6 +35,7 @@ var _busy := false
 var _game_over := false
 
 var _my_color := -1                 # цвет игрока в онлайн-режиме
+var _player_color := -1             # сторона игрока в партии (аккаунт/онлайн)
 var _applying_remote := false       # идёт применение чужого хода (не отправлять обратно)
 
 var _markers: Node3D                   # подсветка выбранной фигуры и её ходов
@@ -54,6 +47,8 @@ var _mat_selected: StandardMaterial3D
 var _mat_check: StandardMaterial3D
 var _mat_last: StandardMaterial3D
 var _turn_label: Label
+var _history_panel: HistoryPanel
+var _result_layer: CanvasLayer
 var _promotion_layer: CanvasLayer
 var _cam_tween: Tween
 
@@ -63,6 +58,8 @@ const CAM_TILT := PI / 6.0  # наклон 30° от вертикали
 
 func _ready() -> void:
 	_logic = Logic.new()
+	_init_player_color()
+	_apply_starter_deck()
 	_place_board()
 	_place_armies()
 	_place_candles()
@@ -73,9 +70,10 @@ func _ready() -> void:
 	$MenuLayer/MenuButton.pressed.connect(_on_menu_pressed)
 	if GameState.mode == "bot":
 		_bot = Bot.new(GameState.bot_difficulty)
-		_bot_color = Logic.BLACK
+		_bot_color = Logic.WHITE if _player_color == Logic.BLACK else Logic.BLACK
+		_apply_camera(_player_color, false)
 	elif GameState.mode == "online":
-		_my_color = Logic.WHITE if GameState.my_color == "white" else Logic.BLACK
+		_my_color = _player_color
 		_apply_camera(_my_color, false)
 		Net.move_received.connect(_on_move_received)
 		Net.peer_left.connect(_on_peer_left)
@@ -130,7 +128,7 @@ func _build_pause() -> void:
 	vbox.add_child(title)
 	vbox.add_child(_pause_button("Начать заново", _restart))
 	vbox.add_child(_pause_button("Настройки", _settings))
-	vbox.add_child(_pause_button("В главное меню", _to_menu))
+	vbox.add_child(_pause_button("В лобби", _to_menu))
 
 
 func _pause_button(text: String, cb: Callable) -> Button:
@@ -191,7 +189,65 @@ func _settings() -> void:
 
 func _place_board() -> void:
 	_board = load(BOARD_PATH).instantiate()
+	# В GLB-доске клетки перекрашены наоборот (a1 светлая). Поворачиваем
+	# именно доску на 90°: чётность шахматной раскраски меняется на
+	# противоположную, и a1 становится тёмной, как положено.
+	_board.rotation.y = PI / 2.0
 	add_child(_board)
+	_build_coordinates()
+
+
+## Координатная сетка a–h / 1–8 по краям доски: буквы у ближнего края
+## (сторона белых), цифры у левого. Фигуры Label3D лежат плашмя над доской.
+func _build_coordinates() -> void:
+	var parent := Node3D.new()
+	parent.name = "Coordinates"
+	add_child(parent)
+	for file in 8:
+		var letter := String.chr(97 + file)
+		_add_coord_label(parent, letter, Vector3((file - 3.5) * CELL, COORD_Y, 4.3 * CELL))
+	for rank in 8:
+		var num := str(8 - rank)
+		_add_coord_label(parent, num, Vector3(-4.3 * CELL, COORD_Y, (rank - 3.5) * CELL))
+
+
+func _add_coord_label(parent: Node3D, text: String, pos: Vector3) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.font = load(COORD_FONT)
+	# font_size — разрешение растеризации глифов (крупнее = резче),
+	# pixel_size — реальный размер на доске (эм ≈ 0.0128 м).
+	label.font_size = 80
+	label.pixel_size = 0.00016
+	label.modulate = Color(0.98, 0.90, 0.72)
+	label.outline_size = 6
+	label.outline_modulate = Color(0.09, 0.05, 0.02, 0.9)
+	label.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+	label.position = pos
+	label.no_depth_test = true
+	label.render_priority = 5
+	parent.add_child(label)
+
+
+## Сторона игрока: в онлайне — назначенный цвет, иначе — цвет из аккаунта.
+func _init_player_color() -> void:
+	if GameState.mode == "online":
+		_player_color = Logic.WHITE if GameState.my_color == "white" else Logic.BLACK
+	else:
+		_player_color = Logic.WHITE if GameState.player_color() == "white" else Logic.BLACK
+	_my_color = _player_color
+
+
+## Без купленной базовой колоды у игрока на доске только его король (Т1 Король),
+## а у противника — все фигуры.
+func _apply_starter_deck() -> void:
+	if GameState.has_base_deck():
+		return
+	for row in 8:
+		for col in 8:
+			var p = _logic.board[row][col]
+			if p != null and p["color"] == _player_color and p["type"] != "king":
+				_logic.board[row][col] = null
 
 
 func _place_armies() -> void:
@@ -349,39 +405,18 @@ func _spawn_piece(piece_type: String, color: int, sq: Vector2i) -> Node3D:
 	var piece: Node3D = load(dir + piece_type + suffix).instantiate()
 	piece.position = _square_to_world(sq)
 	_mattify(piece)
-	_add_outline(piece, piece_type)
 	add_child(piece)
+	# Наклейки и рисунок пользователя — на короля его стороны.
+	if piece_type == "king" and color == _player_color:
+		Stickers.apply(piece, GameState.equipped_stickers, GameState.sticker_placements)
+		if not GameState.paint_empty:
+			Stickers.apply_paint(piece, GameState.paint_texture)
 	_piece_nodes[sq] = piece
 	return piece
 
 
 func _square_to_world(sq: Vector2i) -> Vector3:
 	return Vector3((sq.x - 3.5) * CELL, PIECE_Y, (sq.y - 3.5) * CELL)
-
-# Обводка: дубликат меша с шейдером, который раздувает его по нормалям
-# и рисует тёмным (inverted hull). Даёт контур каждой фигуре.
-func _add_outline(node: Node, piece_type: String) -> void:
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(node, meshes)
-	for mi in meshes:
-		var outline := MeshInstance3D.new()
-		outline.mesh = mi.mesh
-		outline.material_override = _get_outline_material(piece_type)
-		mi.add_child(outline)
-
-func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
-	for child in node.get_children():
-		if child is MeshInstance3D:
-			out.append(child)
-		_collect_meshes(child, out)
-
-func _get_outline_material(piece_type: String) -> ShaderMaterial:
-	if not _outline_mats.has(piece_type):
-		var mat := ShaderMaterial.new()
-		mat.shader = load(OUTLINE_SHADER)
-		mat.set_shader_parameter("outline_width", OUTLINE_WIDTHS.get(piece_type, 0.0038))
-		_outline_mats[piece_type] = mat
-	return _outline_mats[piece_type]
 
 # Затемняет светлые клетки доски, чтобы белые фигуры не сливались.
 func _darken_board() -> void:
@@ -457,6 +492,65 @@ func _build_hud() -> void:
 	_turn_label.offset_right = -16.0
 	_turn_label.offset_top = 16.0
 	_turn_label.offset_bottom = 52.0
+	# Панель истории ходов отключена: пока не доработана.
+	# Отмена хода доступна в меню паузы («Отменить ход»).
+	# if GameState.mode != "online":
+	# 	_history_panel = HistoryPanel.new()
+	# 	_history_panel.bind(_logic)
+	# 	_history_panel.history_changed.connect(_on_history_changed)
+	# 	_history_panel.undo_requested.connect(_on_undo_requested)
+	# 	layer.add_child(_history_panel)
+	# 	var panel_bg := StyleBoxFlat.new()
+	# 	panel_bg.bg_color = Color(0.06, 0.07, 0.11, 0.55)
+	# 	panel_bg.set_corner_radius_all(10)
+	# 	panel_bg.content_margin_left = 10.0
+	# 	panel_bg.content_margin_right = 10.0
+	# 	panel_bg.content_margin_top = 10.0
+	# 	panel_bg.content_margin_bottom = 10.0
+	# 	_history_panel.add_theme_stylebox_override("panel", panel_bg)
+	# 	_history_panel.anchor_left = 1.0
+	# 	_history_panel.anchor_right = 1.0
+	# 	_history_panel.offset_left = -264.0
+	# 	_history_panel.offset_right = -16.0
+	# 	_history_panel.offset_top = 64.0
+	# 	_history_panel.offset_bottom = -16.0
+
+
+func _on_history_changed() -> void:
+	_deselect()
+	_update_status()
+	_refresh_last_move_marker()
+
+
+func _on_undo_requested() -> void:
+	if _busy:
+		return
+	# В режиме бота откатываем до хода игрока (два хода: бот + игрок).
+	var steps := 1
+	if GameState.mode == "bot" and _logic.history.size() >= 2:
+		steps = 2
+	for i in steps:
+		if _logic.history.is_empty():
+			break
+		_logic.undo_last_move()
+	if _result_layer != null:
+		_result_layer.queue_free()
+		_result_layer = null
+		_game_over = false
+	_rebuild_pieces()
+	_refresh_last_move_marker()
+	_update_status()
+	if _history_panel != null:
+		_history_panel.refresh()
+
+
+func _refresh_last_move_marker() -> void:
+	_clear_children(_last_markers)
+	if _logic.history.is_empty():
+		return
+	var rec: Dictionary = _logic.history.back()
+	var mv: Dictionary = rec["move"]
+	_show_last_move(mv["from"], mv["to"])
 
 
 func _init_markers() -> void:
@@ -638,6 +732,7 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 	if not _logic.make_move(move):
 		_busy = false
 		return
+	_logic.reset_redo()
 	if send and GameState.mode == "online":
 		Net.send_move(move["from"], move["to"], move["promotion"])
 
@@ -655,7 +750,7 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 	# Ходящая фигура плавно едет на новую клетку.
 	var node: Node3D = _piece_nodes.get(from)
 	if node == null:
-		push_error("ChaosChess: нет узла фигуры на клетке " + str(from))
+		push_error("Chesshosis: нет узла фигуры на клетке " + str(from))
 		_busy = false
 		return
 	_piece_nodes.erase(from)
@@ -696,6 +791,8 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 	_update_status()
 	_maybe_rotate_camera()
 	_maybe_bot_turn()
+	if _history_panel != null:
+		_history_panel.refresh()
 
 
 # ---------------------------------------------------------------- онлайн
@@ -790,7 +887,7 @@ func _build_disconnect_overlay() -> void:
 	title.add_theme_font_size_override("font_size", 26)
 	vbox.add_child(title)
 	var back := Button.new()
-	back.text = "В главное меню"
+	back.text = "В лобби"
 	back.custom_minimum_size = Vector2(240, 44)
 	back.add_theme_font_size_override("font_size", 18)
 	back.pressed.connect(_to_menu)
@@ -800,7 +897,7 @@ func _build_disconnect_overlay() -> void:
 func _to_menu() -> void:
 	Net.close()
 	GameState.mode = "local"
-	Transitions.goto_scene("res://scenes/menu.tscn")
+	Transitions.goto_scene("res://scenes/lobby.tscn")
 
 
 # ---------------------------------------------------------------- камера
@@ -894,6 +991,7 @@ func _build_result(result: int) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
+	_result_layer = layer
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.5)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -923,8 +1021,16 @@ func _build_result(result: int) -> void:
 		sub.text = "Ничья"
 	vbox.add_child(title)
 	vbox.add_child(sub)
+	if not _logic.history.is_empty():
+		vbox.add_child(_pause_button("Отменить ход", _undo_last_move))
 	vbox.add_child(_pause_button("Начать заново", _restart))
-	vbox.add_child(_pause_button("В главное меню", _to_menu))
+	vbox.add_child(_pause_button("В лобби", _to_menu))
+
+
+func _undo_last_move() -> void:
+	if _busy:
+		return
+	_on_undo_requested()
 
 
 # ---------------------------------------------------------------- превращение пешки

@@ -1,0 +1,30 @@
+# Крыша гардероба (отдельная модель: лобби делает её прозрачной, когда пешка внутри).
+# Двускатная, конёк вдоль X, свесы 3360 мм, нижний край Z=1850, конёк Z=2600.
+# Фиолетовая черепица и золотой флюгер-вешалка — в отличие от красной крыши лавки.
+units("mm")
+
+wd_roof_front = box(3360, 1400, 100) | rot(-32.9, 0, 0) | translate(0, 604, 2263) | mat("wd_roof_tile", color=(0.30, 0.20, 0.46), roughness=0.70, metallic=0.05)
+
+wd_roof_back = box(3360, 1400, 100) | rot(32.9, 0, 0) | translate(0, -604, 2263) | mat("wd_roof_tile", color=(0.30, 0.20, 0.46), roughness=0.70, metallic=0.05)
+
+wd_roof_ridge = union([
+  cyl(82, 3420, axis=x, segs=20) | translate(0, 0, 2600),
+  sphere(104, segs=22, rings=12) | translate(1710, 0, 2600),
+  sphere(104, segs=22, rings=12) | translate(-1710, 0, 2600),
+]) | mat("wd_roof_dark", color=(0.16, 0.10, 0.26), roughness=0.64, metallic=0.08)
+
+_strip_f = box(3400, 42, 26) | rot(-32.9, 0, 0)
+_strip_b = box(3400, 42, 26) | rot(32.9, 0, 0)
+
+wd_roof_rows = union([
+  translate(_strip_f, 0, y + 4, 2600 - y * 0.6466 + 8) for y in [200, 380, 560, 740, 920, 1100]
+] + [
+  translate(_strip_b, 0, -(y + 4), 2600 - y * 0.6466 + 8) for y in [200, 380, 560, 740, 920, 1100]
+]) | mat("wd_roof_dark", color=(0.16, 0.10, 0.26), roughness=0.64, metallic=0.08)
+
+# --- флюгер-вешалка на коньке ---
+wd_weathervane_pole = cyl(16, 280, segs=12) | translate(0, 0, 2740) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_weathervane_bar = box(260, 18, 18) | bevel("all", 4, segs=1) | translate(0, 0, 2790) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_weathervane_hook = torus(40, 10, segs=20) | rot(90, 0, 0) | translate(0, 0, 2860) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)

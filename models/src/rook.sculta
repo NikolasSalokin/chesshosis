@@ -1,4 +1,4 @@
-# Rook for chaoschess — Sculta-Pipe source
+# Rook for chesshosis — Sculta-Pipe source
 # Classic turned rook: 32-segment revolve base/shaft + 6 cut crenels (rim wall on a solid core).
 # Unified height: 50 mm (original 42 mm, stretched along Z).
 # White: mat("ivory", color=(0.94,0.92,0.87), roughness=0.3)

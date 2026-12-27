@@ -79,4 +79,4 @@ func _on_dlc_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
-	Transitions.goto_scene("res://scenes/menu.tscn")
+	Transitions.goto_scene("res://scenes/lobby.tscn")

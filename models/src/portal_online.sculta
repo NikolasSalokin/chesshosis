@@ -1,0 +1,46 @@
+# Портал «Онлайн»: научно-фантастические релейные врата.
+# Восьмиугольное основание, 4 пилона, парящее светящееся кольцо-портал.
+# Высота ~1.85 клетки — не перекрывает пешку на спавне.
+units("mm")
+
+# --- восьмиугольное основание ---
+on_base = cyl(560, 50, segs=8) | rot(0, 0, 22.5) | translate(0, 0, 25) | mat("on_metal_dark", color=(0.08, 0.10, 0.16), metallic=0.6, roughness=0.4)
+
+on_base_trim = cyl(470, 26, segs=8) | rot(0, 0, 22.5) | translate(0, 0, 63) | mat("on_metal_light", color=(0.16, 0.20, 0.30), metallic=0.6, roughness=0.35)
+
+# --- светящееся кольцо портала на полу ---
+on_floor_glow = torus(292, 20, segs=48) | translate(0, 0, 52) | mat("on_glow", color=(0.35, 0.92, 1.0), emissive=(0.12, 0.72, 1.0), roughness=0.2)
+
+# --- угловые пилоны (октагональные, сужающиеся) ---
+# передние (x=+440) короче, задние (x=-440) выше
+on_pylons_front = union([
+  cone(96, 60, 1420, segs=8) | rot(0, 0, 22.5) | translate(440, 440, 710),
+  cone(96, 60, 1420, segs=8) | rot(0, 0, 22.5) | translate(440, -440, 710),
+]) | mat("on_metal_light", color=(0.16, 0.20, 0.30), metallic=0.6, roughness=0.35)
+
+on_pylons_rear = union([
+  cone(104, 66, 1560, segs=8) | rot(0, 0, 22.5) | translate(-440, 440, 780),
+  cone(104, 66, 1560, segs=8) | rot(0, 0, 22.5) | translate(-440, -440, 780),
+]) | mat("on_metal", color=(0.11, 0.14, 0.22), metallic=0.65, roughness=0.4)
+
+# --- светящиеся ошейники на пилонах ---
+on_collars = union([
+  torus(80, 12, segs=24) | translate(440, 440, 300),
+  torus(80, 12, segs=24) | translate(440, -440, 300),
+  torus(88, 12, segs=24) | translate(-440, 440, 320),
+  torus(88, 12, segs=24) | translate(-440, -440, 320),
+]) | mat("on_glow_soft", color=(0.55, 0.95, 1.0), emissive=(0.25, 0.80, 1.0), roughness=0.2)
+
+# --- верхнее кольцо-портал ---
+on_ring = torus(622, 24, segs=64) | translate(0, 0, 1500) | mat("on_glow", color=(0.35, 0.92, 1.0), emissive=(0.12, 0.72, 1.0), roughness=0.2)
+
+# --- зажимы кольца на пилонах ---
+on_clamps = union([
+  box(90, 90, 70) | bevel("all", 10, segs=1) | translate(440, 440, 1500),
+  box(90, 90, 70) | bevel("all", 10, segs=1) | translate(440, -440, 1500),
+  box(96, 96, 70) | bevel("all", 10, segs=1) | translate(-440, 440, 1500),
+  box(96, 96, 70) | bevel("all", 10, segs=1) | translate(-440, -440, 1500),
+]) | mat("on_metal", color=(0.11, 0.14, 0.22), metallic=0.65, roughness=0.4)
+
+# --- маяк-кристалл над кольцом ---
+on_beacon = icosphere(80, subdiv=1) | translate(0, 0, 1700) | mat("on_glow", color=(0.35, 0.92, 1.0), emissive=(0.12, 0.72, 1.0), roughness=0.2)

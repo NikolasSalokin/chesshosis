@@ -1,0 +1,315 @@
+# Гардероб для лобби (3×2 клетки, без крыши).
+# Основание 3000×2000 мм, пол на Z=110, фасад (+Y) — две дверцы гардероба.
+# Стиль как у лавки: каменное основание, дощатый пол, фахверк из тёмного дерева.
+units("mm")
+
+# --- основание, пол, половицы ---
+wd_base = box(3040, 2040, 45) | bevel("all", 16, segs=2) | translate(0, 0, 22) | mat("wd_stone_dark", color=(0.20, 0.17, 0.15), roughness=0.8, metallic=0.05)
+
+wd_floor = box(3000, 2000, 70) | translate(0, 0, 75) | mat("wd_floor_wood", color=(0.40, 0.26, 0.15), roughness=0.62)
+
+wd_planks = union([
+  box(2960, 12, 6) | translate(0, -760 + 190*i, 113) for i in range(9)
+]) | mat("wd_plank_gap", color=(0.20, 0.12, 0.07), roughness=0.85)
+
+# --- задняя стена + фахверк ---
+wd_back_wall = box(2960, 120, 1740) | translate(0, -940, 980) | mat("wd_plaster", color=(0.82, 0.72, 0.55), roughness=0.78)
+
+wd_timber_back = union([
+  box(2960, 70, 120) | translate(0, -860, 1790),
+  box(2960, 70, 110) | translate(0, -860, 360),
+] + [
+  box(90, 50, 1740) | translate(-1170 + 468*i, -872, 980) for i in range(6)
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+wd_back_beam = box(3020, 160, 170) | translate(0, -930, 1780) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- угловые столбы ---
+wd_corner_plinths = union([
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(1400, 900, 90),
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(-1400, 900, 90),
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(1400, -900, 90),
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(-1400, -900, 90),
+]) | mat("wd_stone", color=(0.62, 0.58, 0.50), roughness=0.72)
+
+wd_corner_shafts = union([
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(1400, 900, 970),
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(-1400, 900, 970),
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(1400, -900, 970),
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(-1400, -900, 970),
+]) | mat("wd_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+wd_corner_caps = union([
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(1400, 900, 1805),
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(-1400, 900, 1805),
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(1400, -900, 1805),
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(-1400, -900, 1805),
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- боковые полустены и передние простенки ---
+wd_side_walls = union([
+  box(120, 1760, 1300) | translate(1440, 0, 760),
+  box(120, 1760, 1300) | translate(-1440, 0, 760),
+]) | mat("wd_plaster", color=(0.82, 0.72, 0.55), roughness=0.78)
+
+wd_side_caps = union([
+  box(170, 1820, 70) | translate(1440, 0, 1435),
+  box(170, 1820, 70) | translate(-1440, 0, 1435),
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- стойки дверного проёма (как у лавки: проход 1000 мм по центру) ---
+wd_door_post_plinths = union([
+  box(190, 190, 160) | bevel("all", 12, segs=2) | translate(575, 900, 80),
+  box(190, 190, 160) | bevel("all", 12, segs=2) | translate(-575, 900, 80),
+]) | mat("wd_stone", color=(0.62, 0.58, 0.50), roughness=0.72)
+
+wd_door_posts = union([
+  box(150, 150, 1590) | bevel("all", 10, segs=2) | translate(575, 900, 955),
+  box(150, 150, 1590) | bevel("all", 10, segs=2) | translate(-575, 900, 955),
+]) | mat("wd_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+wd_door_caps = union([
+  box(190, 190, 80) | bevel("all", 10, segs=2) | translate(575, 900, 1790),
+  box(190, 190, 80) | bevel("all", 10, segs=2) | translate(-575, 900, 1790),
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- передние простенки по бокам двери ---
+wd_front_walls = union([
+  box(700, 120, 1300) | translate(1000, 900, 760),
+  box(700, 120, 1300) | translate(-1000, 900, 760),
+]) | mat("wd_plaster", color=(0.82, 0.72, 0.55), roughness=0.78)
+
+wd_front_caps = union([
+  box(740, 170, 70) | bevel("all", 10, segs=2) | translate(1000, 900, 1435),
+  box(740, 170, 70) | bevel("all", 10, segs=2) | translate(-1000, 900, 1435),
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- передняя балка ---
+wd_front_beam = box(3100, 170, 150) | bevel("vertical", 12, segs=2) | translate(0, 920, 1775) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- створки дверей распахнуты наружу и прижаты к фасаду ---
+wd_doors_open = union([
+  box(700, 50, 1400) | translate(1000, 1000, 930),
+  box(700, 50, 1400) | translate(-1000, 1000, 930),
+]) | mat("wd_door_wood", color=(0.42, 0.28, 0.16), roughness=0.55)
+
+wd_door_frames_open = union([
+  box(700, 40, 70) | translate(-1000, 1020, 260),
+  box(700, 40, 70) | translate(-1000, 1020, 1600),
+  box(70, 40, 1420) | translate(-1315, 1020, 930),
+  box(70, 40, 1420) | translate(-685, 1020, 930),
+  box(700, 40, 70) | translate(1000, 1020, 260),
+  box(700, 40, 70) | translate(1000, 1020, 1600),
+  box(70, 40, 1420) | translate(1315, 1020, 930),
+  box(70, 40, 1420) | translate(685, 1020, 930),
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+wd_door_insets_open = union([
+  box(560, 14, 520) | translate(-1000, 1026, 640),
+  box(560, 14, 520) | translate(-1000, 1026, 1190),
+  box(560, 14, 520) | translate(1000, 1026, 640),
+  box(560, 14, 520) | translate(1000, 1026, 1190),
+]) | mat("wd_door_inset", color=(0.34, 0.22, 0.12), roughness=0.6)
+
+# --- ручки и петли открытых створок ---
+wd_door_handles_open = union([
+  cyl(14, 50, axis=y) | translate(-1235, 1030, 930),
+  sphere(32, segs=18) | translate(-1235, 1072, 930),
+  cyl(14, 50, axis=y) | translate(1235, 1030, 930),
+  sphere(32, segs=18) | translate(1235, 1072, 930),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_door_hinges_open = union([
+  cyl(22, 110, segs=14) | translate(-672, 992, 360),
+  cyl(22, 110, segs=14) | translate(-672, 992, 1500),
+  cyl(22, 110, segs=14) | translate(672, 992, 360),
+  cyl(22, 110, segs=14) | translate(672, 992, 1500),
+]) | mat("wd_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+# --- фонари на стойках двери ---
+wd_lantern_arms = union([
+  box(30, 150, 30) | translate(575, 1040, 1420),
+  box(30, 150, 30) | translate(-575, 1040, 1420),
+]) | mat("wd_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+wd_lantern_glow = union([
+  box(96, 96, 130) | bevel("all", 10, segs=1) | translate(575, 1100, 1345),
+  box(96, 96, 130) | bevel("all", 10, segs=1) | translate(-575, 1100, 1345),
+]) | mat("wd_lantern", color=(1.0, 0.82, 0.50), emissive=(0.75, 0.45, 0.95), roughness=0.35)
+
+wd_lantern_caps = union([
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(575, 1100, 1422),
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(-575, 1100, 1422),
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(575, 1100, 1272),
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(-575, 1100, 1272),
+]) | mat("wd_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+# --- передняя балка с вывеской ---
+wd_sign = box(900, 42, 130) | bevel("vertical", 10, segs=1) | translate(0, 1025, 1780) | mat("wd_sign_wood", color=(0.50, 0.32, 0.16), roughness=0.55)
+
+# золотая вешалка на вывеске: перекладина + крючок
+wd_sign_hanger = union([
+  box(300, 16, 16) | translate(0, 1052, 1790),
+  box(16, 16, 60) | translate(0, 1052, 1826),
+  torus(26, 8, segs=20) | rot(90, 0, 0) | translate(0, 1052, 1862),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- интерьер: ковёр в центре ---
+wd_rug = box(1900, 1050, 16) | bevel("vertical", 24, segs=1) | translate(100, 80, 118) | mat("wd_rug_velvet", color=(0.30, 0.10, 0.40), roughness=0.92)
+
+wd_rug_trim = union([
+  box(1752, 34, 8) | translate(100, -388, 128),
+  box(1752, 34, 8) | translate(100, 548, 128),
+  box(34, 882, 8) | translate(-793, 80, 128),
+  box(34, 882, 8) | translate(993, 80, 128),
+]) | mat("wd_rug_gold", color=(0.62, 0.46, 0.22), roughness=0.85)
+
+wd_rug_diamond = box(460, 460, 6) | rot(0, 0, 45) | translate(100, 80, 127) | mat("wd_rug_medallion", color=(0.44, 0.26, 0.48), roughness=0.88)
+
+# --- штанга с одеждой у задней стены ---
+wd_rack_brackets = union([
+  box(44, 230, 44) | bevel("all", 8, segs=1) | translate(-1100, -780, 1680),
+  box(44, 230, 44) | bevel("all", 8, segs=1) | translate(1100, -780, 1680),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_rack_rail = cyl(24, 2300, axis=x, segs=18) | translate(0, -690, 1680) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_hanger_rings = union([
+  torus(32, 7, segs=16) | rot(0, 90, 0) | translate(x, -690, 1680) for x in [-900, -540, -180, 180, 540, 900]
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_hanger_stems = union([
+  cyl(7, 50, segs=10) | translate(x, -690, 1635) for x in [-900, -540, -180, 180, 540, 900]
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_hanger_bars = union([
+  box(370, 46, 34) | bevel("all", 12, segs=1) | translate(x, -690, 1620) for x in [-900, -540, -180, 180, 540, 900]
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- одежда на вешалках ---
+wd_coats_red = union([
+  box(300, 110, 820) | bevel("all", 36, segs=2) | translate(-900, -690, 1185),
+  box(300, 110, 820) | bevel("all", 36, segs=2) | translate(540, -690, 1185),
+]) | mat("wd_cloth_red", color=(0.46, 0.10, 0.14), roughness=0.85)
+
+wd_coat_blue = box(300, 110, 820) | bevel("all", 36, segs=2) | translate(-540, -690, 1185) | mat("wd_cloth_blue", color=(0.12, 0.18, 0.42), roughness=0.85)
+
+wd_coat_green = box(300, 110, 820) | bevel("all", 36, segs=2) | translate(-180, -690, 1185) | mat("wd_cloth_green", color=(0.10, 0.34, 0.22), roughness=0.85)
+
+wd_coat_purple = box(300, 110, 820) | bevel("all", 36, segs=2) | translate(180, -690, 1185) | mat("wd_cloth_purple", color=(0.36, 0.14, 0.52), roughness=0.85)
+
+wd_coat_gold = box(300, 110, 820) | bevel("all", 36, segs=2) | translate(900, -690, 1185) | mat("wd_cloth_gold", color=(0.72, 0.50, 0.18), roughness=0.80)
+
+wd_coat_belts = union([
+  box(306, 116, 44) | bevel("all", 12, segs=1) | translate(-900, -690, 1260),
+  box(306, 116, 44) | bevel("all", 12, segs=1) | translate(180, -690, 1260),
+  box(306, 116, 44) | bevel("all", 12, segs=1) | translate(900, -690, 1260),
+]) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+wd_coat_buckles = union([
+  box(76, 26, 58) | bevel("all", 8, segs=1) | translate(-900, -626, 1260),
+  box(76, 26, 58) | bevel("all", 8, segs=1) | translate(180, -626, 1260),
+  box(76, 26, 58) | bevel("all", 8, segs=1) | translate(900, -626, 1260),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- полки для обуви и шляп вдоль левой стены ---
+wd_shoe_shelves = union([
+  box(260, 1000, 44) | bevel("vertical", 10, segs=1) | translate(-1240, -350, 440),
+  box(260, 1000, 44) | bevel("vertical", 10, segs=1) | translate(-1240, -350, 840),
+  box(260, 1000, 44) | bevel("vertical", 10, segs=1) | translate(-1240, -350, 1240),
+]) | mat("wd_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+wd_shoes_red = union([
+  box(220, 120, 86) | bevel("all", 30, segs=2) | translate(-1240, -782, 505),
+  box(220, 120, 86) | bevel("all", 30, segs=2) | translate(-1240, -638, 505),
+]) | mat("wd_shoe_red", color=(0.44, 0.08, 0.10), roughness=0.42)
+
+wd_shoes_dark = union([
+  box(220, 120, 86) | bevel("all", 30, segs=2) | translate(-1240, -492, 505),
+  box(220, 120, 86) | bevel("all", 30, segs=2) | translate(-1240, -348, 505),
+]) | mat("wd_shoe_dark", color=(0.10, 0.09, 0.10), roughness=0.42)
+
+wd_shoes_gold = union([
+  box(220, 120, 86) | bevel("all", 30, segs=2) | translate(-1240, -202, 505),
+  box(220, 120, 86) | bevel("all", 30, segs=2) | translate(-1240, -58, 505),
+]) | mat("wd_shoe_gold", color=(0.78, 0.58, 0.22), metallic=0.5, roughness=0.36)
+
+# шляпные коробки на средней полке
+wd_hatbox_red = cyl(128, 170, segs=22) | translate(-1240, -660, 947) | mat("wd_hatbox_red", color=(0.42, 0.10, 0.14), roughness=0.78)
+
+wd_hatbox_purple = cyl(128, 170, segs=22) | translate(-1240, -330, 947) | mat("wd_hatbox_purple", color=(0.32, 0.14, 0.44), roughness=0.78)
+
+wd_hatbox_lids = union([
+  cyl(140, 26, segs=22) | translate(-1240, -660, 1045),
+  cyl(140, 26, segs=22) | translate(-1240, -330, 1045),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# шляпы на верхней полке
+wd_hat_brims = union([
+  cyl(150, 22, segs=22) | translate(-1220, -660, 1273),
+  cyl(150, 22, segs=22) | translate(-1220, -330, 1273),
+]) | mat("wd_hat_dark", color=(0.18, 0.12, 0.10), roughness=0.70)
+
+wd_hat_crowns = union([
+  cyl(90, 130, segs=22) | translate(-1220, -660, 1349),
+  cyl(90, 130, segs=22) | translate(-1220, -330, 1349),
+]) | mat("wd_hat_purple", color=(0.34, 0.16, 0.46), roughness=0.72)
+
+wd_hat_bands = union([
+  cyl(93, 34, segs=22) | translate(-1220, -660, 1319),
+  cyl(93, 34, segs=22) | translate(-1220, -330, 1319),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- комод в левом переднем углу ---
+wd_dresser_body = box(440, 520, 540) | bevel("all", 16, segs=2) | translate(-1140, 580, 386) | mat("wd_dresser_wood", color=(0.34, 0.20, 0.11), roughness=0.60)
+
+wd_dresser_top = box(480, 560, 40) | bevel("all", 12, segs=2) | translate(-1140, 580, 676) | mat("wd_door_wood", color=(0.42, 0.28, 0.16), roughness=0.55)
+
+wd_dresser_drawers = union([
+  box(24, 400, 130) | bevel("vertical", 8, segs=1) | translate(-912, 580, 256),
+  box(24, 400, 130) | bevel("vertical", 8, segs=1) | translate(-912, 580, 396),
+  box(24, 400, 130) | bevel("vertical", 8, segs=1) | translate(-912, 580, 536),
+]) | mat("wd_door_wood", color=(0.42, 0.28, 0.16), roughness=0.55)
+
+wd_dresser_knobs = union([
+  sphere(28, segs=16, rings=8) | translate(-890, 580, 256),
+  sphere(28, segs=16, rings=8) | translate(-890, 580, 396),
+  sphere(28, segs=16, rings=8) | translate(-890, 580, 536),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# на комоде: шляпная коробка и стопка сложенных вещей
+wd_hatbox_cream = cyl(140, 180, segs=22) | translate(-1160, 460, 786) | mat("wd_hatbox_cream", color=(0.74, 0.64, 0.48), roughness=0.78)
+
+wd_hatbox_cream_lid = cyl(152, 26, segs=22) | translate(-1160, 460, 889) | mat("wd_door_wood", color=(0.42, 0.28, 0.16), roughness=0.55)
+
+wd_folded_clothes = union([
+  box(200, 230, 44) | bevel("all", 12, segs=1) | translate(-1010, 735, 718 + 44*i) for i in range(3)
+]) | mat("wd_cloth_cream", color=(0.78, 0.66, 0.50), roughness=0.85)
+
+# --- зеркало в полный рост на правой стене ---
+wd_mirror_glass = box(50, 760, 1360) | bevel("all", 10, segs=2) | translate(1345, -150, 1100) | mat("wd_mirror", color=(0.72, 0.78, 0.88), metallic=0.92, roughness=0.12)
+
+wd_mirror_frame = union([
+  box(44, 840, 64) | bevel("all", 12, segs=1) | translate(1320, -150, 452),
+  box(44, 840, 64) | bevel("all", 12, segs=1) | translate(1320, -150, 1748),
+  box(44, 64, 1360) | bevel("all", 12, segs=1) | translate(1320, -538, 1100),
+  box(44, 64, 1360) | bevel("all", 12, segs=1) | translate(1320, 238, 1100),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- пуфик на ковре (сбоку от прохода к кружку) ---
+wd_pouf_base = cyl(205, 60, segs=24) | translate(-480, -180, 148) | mat("wd_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+wd_pouf_seat = cyl(245, 130, segs=24) | translate(-480, -180, 243) | mat("wd_pouf_velvet", color=(0.36, 0.14, 0.48), roughness=0.92)
+
+wd_pouf_trim = torus(226, 16, segs=24) | translate(-480, -180, 178) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- настенные бра на задней стене ---
+wd_sconce_arms = union([
+  box(40, 90, 40) | bevel("all", 8, segs=1) | translate(-1280, -835, 1560),
+  box(40, 90, 40) | bevel("all", 8, segs=1) | translate(1280, -835, 1560),
+]) | mat("wd_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+wd_sconce_lamps = union([
+  icosphere(64, subdiv=1) | translate(-1280, -790, 1560),
+  icosphere(64, subdiv=1) | translate(1280, -790, 1560),
+]) | mat("wd_lamp", color=(1.0, 0.82, 0.50), emissive=(1.0, 0.58, 0.22), roughness=0.30)

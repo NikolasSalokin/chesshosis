@@ -232,7 +232,7 @@ func _flat(color: Color) -> StyleBoxFlat:
 
 
 func _on_start_pressed() -> void:
-	Transitions.goto_scene("res://scenes/variant_menu.tscn")
+	Transitions.goto_scene("res://scenes/accounts.tscn")
 
 
 func _on_settings_pressed() -> void:

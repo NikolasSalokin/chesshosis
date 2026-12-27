@@ -1,0 +1,22 @@
+{
+	"stickers": [
+		{
+			"id": "star",
+			"name": "Звезда",
+			"file": "star.png",
+			"y": 0.018,
+			"width": 0.014,
+			"height": 0.012,
+			"yaw_deg": 0.0
+		},
+		{
+			"id": "heart",
+			"name": "Сердце",
+			"file": "heart.png",
+			"y": 0.028,
+			"width": 0.013,
+			"height": 0.01,
+			"yaw_deg": 0.0
+		}
+	]
+}

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: chaoschess-relay
+    name: chesshosis-relay
     runtime: node
     rootDir: server
     buildCommand: npm ci

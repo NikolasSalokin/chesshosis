@@ -1,0 +1,67 @@
+# Портал «3D бот»: башня из слоёв-кубов с парящим янтарным кристаллом.
+# Основание ~1.1 клетки, высота ~2.05 клетки.
+units("mm")
+
+# --- пол и светящееся кольцо ---
+cube_pad = cyl(400, 46, segs=40) | translate(0, 0, 23) | mat("cube_floor", color=(0.10, 0.10, 0.13), roughness=0.55, metallic=0.25)
+
+cube_floor_glow = torus(292, 20, segs=48) | translate(0, 0, 52) | mat("cube_glow", color=(1.0, 0.68, 0.20), emissive=(1.0, 0.46, 0.08), roughness=0.22)
+
+# --- угловые плиты-основания ---
+cube_plinths = union([
+  box(210, 210, 120) | bevel("all", 14, segs=2) | translate(440, 440, 60),
+  box(210, 210, 120) | bevel("all", 14, segs=2) | translate(-440, 440, 60),
+  box(210, 210, 120) | bevel("all", 14, segs=2) | translate(440, -440, 60),
+  box(210, 210, 120) | bevel("all", 14, segs=2) | translate(-440, -440, 60),
+]) | mat("cube_stone", color=(0.13, 0.14, 0.18), roughness=0.58, metallic=0.25)
+
+# --- ступенчатые пилоны: 4 блока на каждый ---
+cube_blocks_a = union([
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(440, 440, 285),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(-440, 440, 285),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(440, -440, 285),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(-440, -440, 285),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(440, 440, 945),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(-440, 440, 945),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(440, -440, 945),
+  box(180, 180, 330) | bevel("all", 10, segs=1) | translate(-440, -440, 945),
+]) | mat("cube_stone", color=(0.13, 0.14, 0.18), roughness=0.58, metallic=0.25)
+
+cube_blocks_b = union([
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(440, 440, 615),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(-440, 440, 615),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(440, -440, 615),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(-440, -440, 615),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(440, 440, 1275),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(-440, 440, 1275),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(440, -440, 1275),
+  box(146, 146, 330) | bevel("all", 10, segs=1) | translate(-440, -440, 1275),
+]) | mat("cube_slate", color=(0.25, 0.27, 0.34), roughness=0.45, metallic=0.35)
+
+# --- светящиеся прослойки между блоками ---
+cube_bands = union([
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, 440, 450),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, 440, 450),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, -440, 450),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, -440, 450),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, 440, 780),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, 440, 780),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, -440, 780),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, -440, 780),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, 440, 1110),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, 440, 1110),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, -440, 1110),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, -440, 1110),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, 440, 1440),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, 440, 1440),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(440, -440, 1440),
+  box(202, 202, 22) | bevel("all", 6, segs=1) | translate(-440, -440, 1440),
+]) | mat("cube_glow", color=(1.0, 0.68, 0.20), emissive=(1.0, 0.46, 0.08), roughness=0.22)
+
+# --- верхняя рама (полая) ---
+cube_frame = box(1200, 1200, 130) | bevel("vertical", 14, segs=2) | translate(0, 0, 1515) | cut(box(900, 900, 200), at=(0, 0, 1515)) | mat("cube_stone", color=(0.13, 0.14, 0.18), roughness=0.58, metallic=0.25)
+
+cube_frame_trim = box(1220, 1220, 24) | translate(0, 0, 1592) | cut(box(960, 960, 90), at=(0, 0, 1592)) | mat("cube_bronze", color=(0.80, 0.55, 0.20), metallic=0.85, roughness=0.28)
+
+# --- парящий кристалл-куб над порталом ---
+cube_core = box(310, 310, 310) | bevel("all", 26, segs=2) | rot(35, 25, 45) | translate(0, 0, 1900) | mat("cube_crystal", color=(1.0, 0.72, 0.28), emissive=(1.0, 0.50, 0.10), metallic=0.15, roughness=0.15)

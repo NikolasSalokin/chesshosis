@@ -1,0 +1,236 @@
+# Лавка-магазин для лобби (3×2 клетки, без крыши).
+# Основание 3000×2000 мм, пол на Z=110, угловые столбы до Z=1850 под крышу.
+# Крыша — отдельная модель shop_roof.sculta (её лобби делает прозрачной,
+# когда красная пешка-торговец входит внутрь). +Y — фасад (к камере).
+units("mm")
+
+# --- основание, пол, половицы ---
+shop_base = box(3040, 2040, 45) | bevel("all", 16, segs=2) | translate(0, 0, 22) | mat("shop_stone_dark", color=(0.20, 0.17, 0.15), roughness=0.8, metallic=0.05)
+
+shop_floor = box(3000, 2000, 70) | translate(0, 0, 75) | mat("shop_floor_wood", color=(0.40, 0.26, 0.15), roughness=0.62)
+
+shop_planks = union([
+  box(2960, 12, 6) | translate(0, -760 + 190*i, 113) for i in range(9)
+]) | mat("shop_plank_gap", color=(0.20, 0.12, 0.07), roughness=0.85)
+
+# --- ковёр в торговой зоне ---
+shop_rug = box(2400, 1300, 14) | bevel("vertical", 18, segs=1) | translate(0, -50, 117) | mat("shop_rug_red", color=(0.42, 0.07, 0.08), roughness=0.92)
+
+shop_rug_trim = union([
+  box(2320, 34, 8) | translate(0, 522, 126),
+  box(2320, 34, 8) | translate(0, -622, 126),
+  box(34, 1110, 8) | translate(1163, -50, 126),
+  box(34, 1110, 8) | translate(-1163, -50, 126),
+]) | mat("shop_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- задняя стена + фахверк ---
+shop_back_wall = box(2960, 120, 1540) | translate(0, -940, 880) | mat("shop_plaster", color=(0.82, 0.72, 0.55), roughness=0.78)
+
+shop_timber_back = union([
+  box(2960, 70, 120) | translate(0, -860, 1590),
+  box(2960, 70, 110) | translate(0, -860, 360),
+] + [
+  box(90, 50, 1540) | translate(-1180 + 590*i, -872, 880) for i in range(5)
+]) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+shop_back_beam = box(3020, 160, 170) | translate(0, -930, 1760) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- угловые столбы ---
+shop_corner_plinths = union([
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(1400, 880, 90),
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(-1400, 880, 90),
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(1400, -880, 90),
+  box(220, 220, 180) | bevel("all", 14, segs=2) | translate(-1400, -880, 90),
+]) | mat("shop_stone", color=(0.62, 0.58, 0.50), roughness=0.72)
+
+shop_corner_shafts = union([
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(1400, 880, 970),
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(-1400, 880, 970),
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(1400, -880, 970),
+  box(170, 170, 1580) | bevel("all", 10, segs=2) | translate(-1400, -880, 970),
+]) | mat("shop_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+shop_corner_caps = union([
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(1400, 880, 1805),
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(-1400, 880, 1805),
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(1400, -880, 1805),
+  box(210, 210, 90) | bevel("all", 10, segs=2) | translate(-1400, -880, 1805),
+]) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- боковые полустены и передние простенки ---
+shop_side_walls = union([
+  box(120, 1760, 1040) | translate(1440, 0, 630),
+  box(120, 1760, 1040) | translate(-1440, 0, 630),
+]) | mat("shop_plaster", color=(0.82, 0.72, 0.55), roughness=0.78)
+
+shop_side_caps = union([
+  box(170, 1820, 70) | translate(1440, 0, 1185),
+  box(170, 1820, 70) | translate(-1440, 0, 1185),
+]) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+shop_front_walls = union([
+  box(700, 120, 430) | translate(1000, 940, 325),
+  box(700, 120, 430) | translate(-1000, 940, 325),
+]) | mat("shop_plaster", color=(0.82, 0.72, 0.55), roughness=0.78)
+
+shop_front_caps = union([
+  box(740, 170, 60) | translate(1000, 940, 570),
+  box(740, 170, 60) | translate(-1000, 940, 570),
+]) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- стойки двери и передняя балка с вывеской ---
+shop_door_post_plinths = union([
+  box(190, 190, 160) | bevel("all", 12, segs=2) | translate(575, 900, 80),
+  box(190, 190, 160) | bevel("all", 12, segs=2) | translate(-575, 900, 80),
+]) | mat("shop_stone", color=(0.62, 0.58, 0.50), roughness=0.72)
+
+shop_door_posts = union([
+  box(150, 150, 1590) | bevel("all", 10, segs=2) | translate(575, 900, 955),
+  box(150, 150, 1590) | bevel("all", 10, segs=2) | translate(-575, 900, 955),
+]) | mat("shop_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+shop_door_caps = union([
+  box(190, 190, 80) | bevel("all", 10, segs=2) | translate(575, 900, 1790),
+  box(190, 190, 80) | bevel("all", 10, segs=2) | translate(-575, 900, 1790),
+]) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+shop_front_beam = box(3020, 170, 150) | bevel("vertical", 12, segs=2) | translate(0, 920, 1775) | mat("shop_wood_dark", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+# --- вывеска с золотой монетой ---
+shop_sign = box(760, 42, 120) | bevel("vertical", 10, segs=1) | translate(0, 1025, 1775) | mat("shop_sign_wood", color=(0.50, 0.32, 0.16), roughness=0.55)
+
+shop_sign_coin = union([
+  torus(40, 11, segs=28) | rot(90, 0, 0) | translate(0, 1052, 1775),
+  cyl(30, 20, axis=y) | translate(0, 1052, 1775),
+]) | mat("shop_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- фонари на стойках двери ---
+shop_lantern_arms = union([
+  box(30, 150, 30) | translate(575, 1040, 1420),
+  box(30, 150, 30) | translate(-575, 1040, 1420),
+]) | mat("shop_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+shop_lantern_glow = union([
+  box(96, 96, 130) | bevel("all", 10, segs=1) | translate(575, 1100, 1345),
+  box(96, 96, 130) | bevel("all", 10, segs=1) | translate(-575, 1100, 1345),
+]) | mat("shop_lantern", color=(1.0, 0.72, 0.32), emissive=(1.0, 0.55, 0.16), roughness=0.35)
+
+shop_lantern_caps = union([
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(575, 1100, 1422),
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(-575, 1100, 1422),
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(575, 1100, 1272),
+  box(124, 124, 26) | bevel("all", 8, segs=1) | translate(-575, 1100, 1272),
+]) | mat("shop_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+# --- прилавок ---
+shop_counter_base = box(1800, 300, 720) | bevel("vertical", 10, segs=1) | translate(0, -80, 470) | mat("shop_counter_wood", color=(0.31, 0.18, 0.10), roughness=0.62)
+
+shop_counter_panels = union([
+  box(300, 26, 540) | bevel("vertical", 8, segs=1) | translate(-720 + 360*i, 72, 470) for i in range(5)
+]) | mat("shop_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+shop_counter_top = box(1900, 360, 56) | bevel("all", 10, segs=1) | translate(0, -80, 858) | mat("shop_counter_top_wood", color=(0.52, 0.34, 0.18), roughness=0.45)
+
+shop_counter_trim = box(1920, 24, 30) | translate(0, 98, 846) | mat("shop_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- товары на прилавке ---
+shop_coins = union([
+  cyl(34, 10, segs=18) | translate(-780, -80, 891),
+  cyl(34, 10, segs=18) | translate(-780, -80, 902),
+  cyl(34, 10, segs=18) | translate(-780, -80, 913),
+  cyl(34, 10, segs=18) | translate(-780, -80, 924),
+  cyl(34, 10, segs=18) | translate(-690, -130, 891),
+  cyl(34, 10, segs=18) | translate(-690, -130, 902),
+]) | mat("shop_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+shop_orb_stand = cyl(54, 34, segs=20) | translate(230, -70, 903) | mat("shop_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+shop_orb = icosphere(66, subdiv=1) | translate(230, -70, 992) | mat("shop_orb", color=(1.0, 0.78, 0.36), emissive=(1.0, 0.58, 0.18), roughness=0.2)
+
+shop_ledger = box(170, 230, 28) | bevel("all", 6, segs=1) | rot(0, 0, -14) | translate(680, -80, 901) | mat("shop_ledger", color=(0.45, 0.10, 0.10), roughness=0.6)
+
+shop_inkwell = union([
+  cyl(28, 58, segs=14) | translate(460, 20, 915),
+  sphere(24, segs=14, rings=8) | translate(460, 20, 954),
+]) | mat("shop_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+# --- полки на задней стене ---
+shop_shelves = union([
+  box(2400, 180, 50) | translate(0, -790, 600),
+  box(2400, 180, 50) | translate(0, -790, 980),
+  box(2400, 180, 50) | translate(0, -790, 1360),
+]) | mat("shop_wood", color=(0.36, 0.22, 0.12), roughness=0.62)
+
+# зелья: зелёные и фиолетовые (нижняя полка, верх = 625)
+shop_potions_green = union([union([
+  cyl(48, 150, segs=14) | translate(x, -790, 700),
+  cone(48, 22, 64, segs=14) | translate(x, -790, 806),
+  cyl(20, 50, segs=14) | translate(x, -790, 862),
+  cyl(24, 20, segs=14) | translate(x, -790, 896),
+]) for x in [-930, -558]]) | mat("shop_potion_green", color=(0.26, 0.92, 0.46), emissive=(0.10, 0.70, 0.28), roughness=0.22)
+
+shop_potions_purple = union([union([
+  cyl(48, 150, segs=14) | translate(x, -790, 700),
+  cone(48, 22, 64, segs=14) | translate(x, -790, 806),
+  cyl(20, 50, segs=14) | translate(x, -790, 862),
+  cyl(24, 20, segs=14) | translate(x, -790, 896),
+]) for x in [-186, 186]]) | mat("shop_potion_purple", color=(0.68, 0.38, 1.0), emissive=(0.42, 0.16, 0.80), roughness=0.22)
+
+shop_potions_amber = union([union([
+  cyl(48, 150, segs=14) | translate(x, -790, 700),
+  cone(48, 22, 64, segs=14) | translate(x, -790, 806),
+  cyl(20, 50, segs=14) | translate(x, -790, 862),
+  cyl(24, 20, segs=14) | translate(x, -790, 896),
+]) for x in [558, 930]]) | mat("shop_potion_amber", color=(1.0, 0.64, 0.20), emissive=(0.95, 0.48, 0.10), roughness=0.22)
+
+# книги на средней полке (верх = 1005)
+shop_books_red = union([
+  box(64, 150, 240) | translate(x, -790, 1005 + 120) for x in [-1050, -976, -902]
+]) | mat("shop_book_red", color=(0.52, 0.12, 0.12), roughness=0.6)
+
+shop_books_blue = union([
+  box(64, 150, 240) | translate(x, -790, 1005 + 120) for x in [-74, 0, 74]
+]) | mat("shop_book_blue", color=(0.14, 0.24, 0.48), roughness=0.6)
+
+shop_books_green = union([
+  box(64, 150, 240) | translate(x, -790, 1005 + 120) for x in [902, 976, 1050]
+]) | mat("shop_book_green", color=(0.16, 0.38, 0.22), roughness=0.6)
+
+# свитки и шкатулка на верхней полке (верх = 1385)
+shop_scrolls = union([
+  cyl(42, 220, axis=x, segs=14) | translate(-980, -790, 1427),
+  cyl(42, 220, axis=x, segs=14) | translate(-740, -790, 1427),
+  cyl(42, 220, axis=x, segs=14) | translate(-860, -790, 1506),
+]) | mat("shop_scroll", color=(0.78, 0.68, 0.48), roughness=0.65)
+
+shop_boxes_shelf = union([
+  box(280, 160, 160) | bevel("all", 10, segs=1) | translate(580, -790, 1385 + 80),
+  box(200, 150, 120) | bevel("all", 10, segs=1) | translate(880, -790, 1385 + 60),
+]) | mat("shop_crate", color=(0.46, 0.30, 0.16), roughness=0.66)
+
+shop_shelf_jewel = icosphere(52, subdiv=1) | translate(880, -790, 1385 + 120 + 44) | mat("shop_jewel", color=(0.85, 0.25, 0.20), emissive=(0.75, 0.16, 0.10), roughness=0.18)
+
+# --- сундук у задней стены слева ---
+shop_chest_body = box(460, 320, 270) | bevel("all", 14, segs=1) | translate(-1060, -600, 110 + 135) | mat("shop_chest_wood", color=(0.34, 0.20, 0.11), roughness=0.62)
+
+shop_chest_lid = box(484, 344, 86) | bevel("all", 16, segs=2) | translate(-1060, -600, 110 + 270 + 40) | mat("shop_chest_wood", color=(0.34, 0.20, 0.11), roughness=0.62)
+
+shop_chest_bands = union([
+  box(36, 352, 374) | translate(-1190, -600, 297),
+  box(36, 352, 374) | translate(-930, -600, 297),
+  box(120, 30, 30) | translate(-1060, -424, 356),
+]) | mat("shop_gold", color=(0.88, 0.68, 0.26), metallic=0.85, roughness=0.28)
+
+# --- бочка справа ---
+shop_barrel = cyl(180, 420, segs=18) | translate(1080, -610, 110 + 210) | mat("shop_barrel_wood", color=(0.40, 0.25, 0.13), roughness=0.68)
+
+shop_barrel_hoops = union([
+  torus(184, 14, segs=28) | translate(1080, -610, 225),
+  torus(188, 14, segs=28) | translate(1080, -610, 320),
+  torus(184, 14, segs=28) | translate(1080, -610, 415),
+]) | mat("shop_iron", color=(0.12, 0.11, 0.10), metallic=0.7, roughness=0.45)
+
+# --- ящики у левого переднего простенка ---
+shop_crates_low = box(360, 360, 320) | bevel("all", 14, segs=1) | translate(-1080, 560, 110 + 160) | mat("shop_crate", color=(0.46, 0.30, 0.16), roughness=0.66)
+
+shop_crates_top = box(260, 260, 230) | bevel("all", 12, segs=1) | rot(0, 0, 22) | translate(-1060, 540, 110 + 320 + 115) | mat("shop_crate_dark", color=(0.38, 0.24, 0.13), roughness=0.68)

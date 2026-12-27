@@ -24,6 +24,7 @@ func _init() -> void:
 	if _gs == null or _net == null:
 		_finish()
 		return
+	_gs.base_deck_bought = true
 	var url := OS.get_environment("CHESS_RELAY_URL")
 	if url == "":
 		url = "ws://127.0.0.1:18082"

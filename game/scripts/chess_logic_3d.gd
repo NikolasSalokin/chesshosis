@@ -1,6 +1,6 @@
 class_name ChessLogic3D
 extends RefCounted
-## Трёхмерная шахматная логика ChaosChess (Raumschach-стиль).
+## Трёхмерная шахматная логика Chesshosis (Raumschach-стиль).
 ##
 ## Доска 8x8x8: board[z][y][x].
 ## Клетка — Vector3i(x, y, z):
@@ -67,6 +67,9 @@ var last_result: int = RESULT_PLAYING
 ## История партии: записи для отката (см. _apply_move).
 var history: Array = []
 
+## Отменённые ходы для redo (LIFO): undo_last_move() кладёт сюда, redo_move() возвращает.
+var redo_stack: Array = []
+
 ## Генераторы ходов: type -> Callable(sq: Vector3i, piece: Dictionary) -> Array ходов.
 var move_generators: Dictionary = {}
 ## Атаки нестандартных типов: type -> Callable(board, sq, piece, target_sq) -> bool.
@@ -93,6 +96,7 @@ func reset() -> void:
 	fullmove_number = 1
 	last_result = RESULT_PLAYING
 	history = []
+	redo_stack = []
 	move_generators = {
 		"pawn": Callable(self, "_gen_pawn_moves"),
 		"knight": Callable(self, "_gen_knight_moves"),
@@ -208,6 +212,7 @@ func load_fen(fen: String) -> void:
 	if parts.size() > 3:
 		fullmove_number = int(parts[3])
 	history = []
+	redo_stack = []
 	last_result = RESULT_PLAYING
 
 
@@ -621,8 +626,48 @@ func undo_last_move() -> bool:
 		return false
 	var rec: Dictionary = history.pop_back()
 	_revert_move(rec)
+	redo_stack.append(rec)
 	last_result = RESULT_PLAYING
 	return true
+
+
+## Повтор последнего отменённого хода.
+func redo_move() -> bool:
+	if redo_stack.is_empty():
+		return false
+	var rec: Dictionary = redo_stack.pop_back()
+	if not make_move(rec["move"]):
+		redo_stack.append(rec)
+		return false
+	return true
+
+
+## Откат партии к состоянию после count ходов (count <= history.size()).
+func undo_to(count: int) -> bool:
+	var ok := true
+	while history.size() > count:
+		if not undo_last_move():
+			return false
+	return ok
+
+
+## Повтор партии до состояния после count ходов (count >= history.size()).
+func redo_to(count: int) -> bool:
+	var ok := true
+	while history.size() < count:
+		if not redo_move():
+			return false
+	return ok
+
+
+## Сколько всего ходов сыграно (текущие + отменённые).
+func total_moves() -> int:
+	return history.size() + redo_stack.size()
+
+
+## Очистить стек redo (при новом ходе игрока).
+func reset_redo() -> void:
+	redo_stack = []
 
 
 # ---------------------------------------------------------------- статус партии

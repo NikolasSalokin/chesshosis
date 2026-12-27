@@ -3,3 +3,5 @@ build/
 *.d
 .godot/
 server/node_modules/
+/Chesshosis.exe
+/Chesshosis.x86_64

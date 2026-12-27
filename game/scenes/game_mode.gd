@@ -40,6 +40,10 @@ func _ready() -> void:
 	Net.reconnecting.connect(_on_lobby_reconnecting)
 	Net.rejoined.connect(_on_lobby_rejoined)
 	Net.relay_disconnected.connect(_on_lobby_relay_disconnected)
+	# Переход из лобби по маркеру «Онлайн»: сразу открываем онлайн-лобби.
+	if GameState.mode == "online":
+		GameState.mode = "local"
+		_on_online_pressed()
 
 
 func _apply_fonts() -> void:
@@ -142,7 +146,7 @@ func _on_online_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
-	Transitions.goto_scene("res://scenes/menu.tscn")
+	Transitions.goto_scene("res://scenes/lobby.tscn")
 
 
 func _show_wip(text: String) -> void:
@@ -220,7 +224,7 @@ func _build_lobby() -> void:
 	_lobby_color.add_item("Белые")
 	_lobby_color.add_item("Чёрные")
 	_lobby_color.add_item("Случайно")
-	_lobby_color.selected = 0
+	_lobby_color.selected = 1 if GameState.player_color() == "black" else 0
 	_lobby_color.custom_minimum_size = Vector2(150, 36)
 	_lobby_color.add_theme_font_size_override("font_size", 16)
 	color_row.add_child(_lobby_color)
@@ -407,7 +411,7 @@ func _on_copy_code() -> void:
 func _on_copy_invite() -> void:
 	if _lobby_code_big.text == "":
 		return
-	var text := "Сыграем в ChaosChess? Код комнаты: " + _lobby_code_big.text
+	var text := "Сыграем в Chesshosis? Код комнаты: " + _lobby_code_big.text
 	var server := _lobby_server.text.strip_edges()
 	if server != "":
 		text += "\nСервер: " + server

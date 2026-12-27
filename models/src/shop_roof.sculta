@@ -1,0 +1,28 @@
+# Крыша лавки (отдельная модель: лобби делает её прозрачной, когда пешка внутри).
+# Двускатная, конёк вдоль X, свесы 1680 мм, нижний край Z=1850, конёк Z=2600.
+units("mm")
+
+shop_roof_front = box(3360, 1400, 100) | rot(-32.9, 0, 0) | translate(0, 604, 2263) | mat("shop_roof_tile", color=(0.58, 0.19, 0.12), roughness=0.72, metallic=0.05)
+
+shop_roof_back = box(3360, 1400, 100) | rot(32.9, 0, 0) | translate(0, -604, 2263) | mat("shop_roof_tile", color=(0.58, 0.19, 0.12), roughness=0.72, metallic=0.05)
+
+shop_roof_ridge = union([
+  cyl(82, 3420, axis=x, segs=20) | translate(0, 0, 2600),
+  sphere(104, segs=22, rings=12) | translate(1710, 0, 2600),
+  sphere(104, segs=22, rings=12) | translate(-1710, 0, 2600),
+]) | mat("shop_roof_dark", color=(0.32, 0.11, 0.08), roughness=0.66, metallic=0.08)
+
+_strip_f = box(3400, 42, 26) | rot(-32.9, 0, 0)
+_strip_b = box(3400, 42, 26) | rot(32.9, 0, 0)
+
+shop_roof_rows = union([
+  translate(_strip_f, 0, y + 4, 2600 - y * 0.6466 + 8) for y in [200, 380, 560, 740, 920, 1100]
+] + [
+  translate(_strip_b, 0, -(y + 4), 2600 - y * 0.6466 + 8) for y in [200, 380, 560, 740, 920, 1100]
+]) | mat("shop_roof_dark", color=(0.32, 0.11, 0.08), roughness=0.66, metallic=0.08)
+
+shop_chimney = union([
+  box(260, 260, 520) | bevel("all", 12, segs=1) | translate(900, -520, 2380),
+  box(340, 340, 70) | bevel("all", 12, segs=2) | translate(900, -520, 2665),
+  box(220, 220, 50) | translate(900, -520, 2725),
+]) | mat("shop_stone", color=(0.62, 0.58, 0.50), roughness=0.72)

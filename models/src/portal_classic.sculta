@@ -1,0 +1,77 @@
+# Портал «2D бот»: классическая беседка-храм (1.1 клетки в основании, ~2.2 в высоту).
+# Открытый центр: пешка входит внутрь на светящуюся площадку.
+units("mm")
+
+# --- пол и светящееся кольцо портала ---
+classic_pad = cyl(400, 46, segs=40) | translate(0, 0, 23) | mat("classic_floor", color=(0.15, 0.13, 0.11), roughness=0.62, metallic=0.12)
+
+classic_floor_glow = torus(292, 20, segs=48) | translate(0, 0, 52) | mat("classic_glow", color=(0.24, 0.95, 0.48), emissive=(0.12, 0.80, 0.34), roughness=0.25)
+
+# --- угловые пьедесталы ---
+classic_plinth = union([
+  box(180, 180, 110) | bevel("all", 12, segs=2) | translate(430, 430, 55),
+  box(180, 180, 110) | bevel("all", 12, segs=2) | translate(-430, 430, 55),
+  box(180, 180, 110) | bevel("all", 12, segs=2) | translate(430, -430, 55),
+  box(180, 180, 110) | bevel("all", 12, segs=2) | translate(-430, -430, 55),
+]) | mat("classic_stone_dark", color=(0.20, 0.19, 0.18), roughness=0.7, metallic=0.1)
+
+# --- колонны: базы, стволы, капители ---
+classic_bases = union([
+  box(150, 150, 60) | bevel("all", 8, segs=2) | translate(430, 430, 140),
+  box(150, 150, 60) | bevel("all", 8, segs=2) | translate(-430, 430, 140),
+  box(150, 150, 60) | bevel("all", 8, segs=2) | translate(430, -430, 140),
+  box(150, 150, 60) | bevel("all", 8, segs=2) | translate(-430, -430, 140),
+]) | mat("classic_stone", color=(0.76, 0.71, 0.62), roughness=0.55)
+
+classic_shafts = union([
+  cyl(52, 1170, segs=24) | translate(430, 430, 755),
+  cyl(52, 1170, segs=24) | translate(-430, 430, 755),
+  cyl(52, 1170, segs=24) | translate(430, -430, 755),
+  cyl(52, 1170, segs=24) | translate(-430, -430, 755),
+]) | mat("classic_stone", color=(0.76, 0.71, 0.62), roughness=0.55)
+
+classic_capitals = union([
+  box(150, 150, 90) | bevel("all", 8, segs=2) | translate(430, 430, 1385),
+  box(150, 150, 90) | bevel("all", 8, segs=2) | translate(-430, 430, 1385),
+  box(150, 150, 90) | bevel("all", 8, segs=2) | translate(430, -430, 1385),
+  box(150, 150, 90) | bevel("all", 8, segs=2) | translate(-430, -430, 1385),
+]) | mat("classic_stone", color=(0.76, 0.71, 0.62), roughness=0.55)
+
+# --- золотые обручи на колоннах ---
+classic_gold_rings = union([
+  torus(58, 10, segs=24) | translate(430, 430, 215),
+  torus(58, 10, segs=24) | translate(-430, 430, 215),
+  torus(58, 10, segs=24) | translate(430, -430, 215),
+  torus(58, 10, segs=24) | translate(-430, -430, 215),
+  torus(58, 10, segs=24) | translate(430, 430, 1345),
+  torus(58, 10, segs=24) | translate(-430, 430, 1345),
+  torus(58, 10, segs=24) | translate(430, -430, 1345),
+  torus(58, 10, segs=24) | translate(-430, -430, 1345),
+]) | mat("classic_gold", color=(0.86, 0.66, 0.24), metallic=0.85, roughness=0.28)
+
+# --- антаблемент (полый по центру, чтобы пешка проходила внутрь) ---
+classic_entablature = box(1120, 1120, 120) | bevel("vertical", 12, segs=2) | translate(0, 0, 1490) | cut(box(860, 860, 180), at=(0, 0, 1490)) | mat("classic_stone_dark", color=(0.20, 0.19, 0.18), roughness=0.7, metallic=0.1)
+
+# --- шахматный фриз на передней и задней гранях ---
+classic_frieze_light = union([
+  box(18, 100, 70) | translate(569, -448 + 128*i, 1490) for i in range(0, 8, 2)
+] + [
+  box(18, 100, 70) | translate(-569, -448 + 128*i, 1490) for i in range(0, 8, 2)
+]) | mat("classic_ivory", color=(0.88, 0.80, 0.64), roughness=0.4)
+
+classic_frieze_dark = union([
+  box(18, 100, 70) | translate(569, -448 + 128*i, 1490) for i in range(1, 8, 2)
+] + [
+  box(18, 100, 70) | translate(-569, -448 + 128*i, 1490) for i in range(1, 8, 2)
+]) | mat("classic_ebony", color=(0.08, 0.07, 0.07), roughness=0.35)
+
+# --- карниз, золотая окантовка, крыша ---
+classic_cornice = box(1200, 1200, 70) | bevel("vertical", 10, segs=1) | translate(0, 0, 1585) | mat("classic_stone_dark", color=(0.20, 0.19, 0.18), roughness=0.7, metallic=0.1)
+
+classic_gold_eave = box(1130, 1130, 22) | translate(0, 0, 1616) | cut(box(1050, 1050, 80), at=(0, 0, 1616)) | mat("classic_gold", color=(0.86, 0.66, 0.24), metallic=0.85, roughness=0.28)
+
+classic_roof = cone(830, 75, 470, segs=4) | rot(0, 0, 45) | translate(0, 0, 1850) | mat("classic_roof", color=(0.13, 0.22, 0.20), metallic=0.25, roughness=0.42)
+
+classic_finial = sphere(66, segs=24, rings=12) | translate(0, 0, 2110) | mat("classic_gold", color=(0.86, 0.66, 0.24), metallic=0.85, roughness=0.28)
+
+classic_gem = sphere(40, segs=24, rings=12) | translate(0, 0, 2185) | mat("classic_glow", color=(0.24, 0.95, 0.48), emissive=(0.12, 0.80, 0.34), roughness=0.25)

@@ -15,6 +15,10 @@ func _init() -> void:
 	_check(gs != null, "автолоад GameState доступен")
 	if gs != null:
 		gs.mode = "bot"
+		gs.base_deck_bought = true
+		# Тест проверяет партию за белых и не должен зависеть от аккаунтов
+		# в реальном профиле.
+		gs.current_account_id = ""
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 	await process_frame

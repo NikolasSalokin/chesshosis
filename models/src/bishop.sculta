@@ -1,4 +1,4 @@
-# Bishop for chaoschess — Sculta-Pipe source
+# Bishop for chesshosis — Sculta-Pipe source
 # Classic turned bishop: 48-segment revolve body + mitre, small ball finial on top.
 # Unified height: 50 mm (original 55.5 mm, compressed along Z).
 # White: mat("ivory", color=(0.94,0.92,0.87), roughness=0.3)

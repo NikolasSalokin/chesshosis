@@ -17,6 +17,10 @@ func _init() -> void:
 		gs.mode = "bot"
 		gs.variant = "3d"
 		gs.bot_difficulty = "easy"
+		gs.base_deck_bought = true
+		# Тест проверяет партию за белых и не должен зависеть от аккаунтов
+		# в реальном профиле.
+		gs.current_account_id = ""
 	_main = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(_main)
 	await process_frame

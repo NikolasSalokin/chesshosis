@@ -1,4 +1,4 @@
-// ChaosChess relay server.
+// Chesshosis relay server.
 // Pairing by room code / quick match + forwarding JSON messages between two players.
 // The server does NOT store game sessions; it only shuttles messages.
 //

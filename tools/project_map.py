@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Авто-карта ChaosChess и локальный поиск (SQLite FTS5).
+"""Авто-карта Chesshosis и локальный поиск (SQLite FTS5).
 
 Запуск:
     python3 tools/project_map.py build
@@ -240,7 +240,7 @@ def build_index() -> tuple[int, int, str]:
     log = git_out(["log", "--oneline", "-10"], limit=10) or "(нет данных git)"
     status = git_out(["status", "--short"], limit=30) or "(чисто)"
 
-    map_text = f"""# Авто-карта проекта ChaosChess
+    map_text = f"""# Авто-карта проекта Chesshosis
 
 Сгенерировано: {now}
 Файлов в индексе: {len(files)}, фрагментов: {total_chunks}
@@ -372,7 +372,7 @@ def cmd_search(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Авто-карта проекта ChaosChess и локальный FTS5-поиск"
+        description="Авто-карта проекта Chesshosis и локальный FTS5-поиск"
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("build", help="пересобрать карту и индекс в build/project-map/")
