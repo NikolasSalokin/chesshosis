@@ -21,6 +21,7 @@ func _init() -> void:
 	_test_en_passant()
 	_test_promotion()
 	_test_mate_and_stalemate()
+	_test_insufficient_material()
 	_test_pin()
 	_test_extension_hooks()
 	_test_custom_piece_type()
@@ -176,6 +177,32 @@ func _test_promotion() -> void:
 	logic.make_move(q)
 	_check(logic.get_piece_at(Vector2i(0, 0))["type"] == "queen", "на a8 ферзь")
 	_check(logic.history.size() == 1, "ход записан")
+
+
+func _test_insufficient_material() -> void:
+	var logic := Logic.new()
+	# Два короля: мат невозможен — принудительная ничья.
+	logic.load_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_DRAW, "два короля — ничья по материалу")
+	_check(logic.is_in_check(Logic.WHITE) == false, "два короля — нет шаха")
+	# Король + слон против короля — тоже ничья.
+	logic.load_fen("4k3/8/8/8/8/8/8/3BK3 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_DRAW, "король+слон против короля — ничья")
+	# Король + конь против короля — ничья.
+	logic.load_fen("4k3/8/8/8/8/8/8/3NK3 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_DRAW, "король+конь против короля — ничья")
+	# Пешка — игра продолжается.
+	logic.load_fen("4k3/8/8/8/8/8/8/P3K3 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_PLAYING, "пешка — игра продолжается")
+	# Ладья — игра продолжается.
+	logic.load_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_PLAYING, "ладья — игра продолжается")
+	# Два коня против короля — мат теоретически возможен, играем.
+	logic.load_fen("4k3/8/8/8/8/8/8/N1N1K3 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_PLAYING, "два коня — игра продолжается")
+	# Мат королём+ладьей не должен перехватываться ничьей.
+	logic.load_fen("7k/8/8/8/8/8/8/R5K1 w - - 0 1")
+	_check(logic.get_result() == Logic.RESULT_PLAYING, "ладья против короля — игра продолжается")
 
 
 func _test_mate_and_stalemate() -> void:

@@ -32,6 +32,7 @@ const BLACK := 1
 const RESULT_PLAYING := 0
 const RESULT_CHECKMATE := 1
 const RESULT_STALEMATE := 2
+const RESULT_DRAW := 3
 
 const BACK_RANK := ["rook", "knight", "bishop", "queen", "king", "bishop", "knight", "rook"]
 const PROMOTION_TYPES := ["queen", "rook", "bishop", "knight"]
@@ -612,10 +613,28 @@ func reset_redo() -> void:
 
 func get_result() -> int:
 	if has_any_legal_move():
-		return RESULT_PLAYING
+		return RESULT_DRAW if is_insufficient_material() else RESULT_PLAYING
 	if is_in_check(side_to_move):
 		return RESULT_CHECKMATE
 	return RESULT_STALEMATE
+
+
+## Ничья по недостатку материала: нет ни пешек, ни ферзей, ни ладей,
+## и лёгких фигур не больше одной на сторону (король против короля,
+## король+слон/конь против короля). Мат таким набором невозможен.
+func is_insufficient_material() -> bool:
+	var minors := {WHITE: 0, BLACK: 0}
+	for row in 8:
+		for col in 8:
+			var p = board[row][col]
+			if p == null:
+				continue
+			match p["type"]:
+				"pawn", "rook", "queen":
+					return false
+				"bishop", "knight":
+					minors[p["color"]] += 1
+	return minors[WHITE] <= 1 and minors[BLACK] <= 1
 
 
 func has_any_legal_move() -> bool:
