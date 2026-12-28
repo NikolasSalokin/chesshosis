@@ -84,6 +84,8 @@ func _test_click_and_move() -> void:
 	_check(n.position.is_equal_approx(_main._square_to_world(Vector2i(4, 4))), "пешка доехала точно")
 	_check(_main._turn_label.text == "Ход чёрных", "ход перешёл к чёрным")
 	_check(_main._last_markers.get_child_count() == 2, "подсветка последнего хода")
+	_check(_main._style.score == 0, "обычный ход не даёт очков стиля")
+	_check(_main._style_snapshots.size() == 1, "снимок шкалы стиля после хода")
 
 
 func _test_castling() -> void:
@@ -107,6 +109,19 @@ func _test_castling() -> void:
 	_check(_main._piece_nodes.has(Vector2i(6, 7)), "узел короля на g1")
 	_check(_main._piece_nodes.has(Vector2i(5, 7)), "узел ладьи на f1")
 	_check(_main._logic.history.size() == 7, "7 ходов сделано")
+	# Рокировка — эффектный ход: всплывает «СЛАВА!» и капают очки крутизны.
+	_check(_main._style.score == 30, "рокировка дала 30 очков стиля (сейчас %d)" % _main._style.score)
+	_check(_main._style.combo == 1, "серия стиля началась")
+	_check(_main._style_label.text.contains("30"), "HUD шкалы стиля показывает очки")
+	var popup_text := _label_texts(_main._style_popup)
+	_check(popup_text.contains("СЛАВА!"), "всплывашка славы показана")
+	_check(popup_text.contains("РОКИРОВКА!"), "всплывашка называет событие")
+	_check(popup_text.contains("+30"), "всплывашка показывает очки")
+	# Откат хода возвращает шкалу стиля к состоянию до рокировки.
+	_main._on_undo_requested()
+	_check(_main._logic.history.size() == 6, "рокировка откатана")
+	_check(_main._style.score == 0, "откат обнулил очки стиля за рокировку")
+	_check(_main._style.combo == 0, "откат сбросил серию")
 
 
 func _seq_wait(from: Vector2i, to: Vector2i) -> void:
@@ -131,6 +146,7 @@ func _test_en_passant() -> void:
 	_check(not _main._piece_nodes.has(Vector2i(3, 3)), "узел снятой пешки удалён")
 	_check(_main._piece_nodes.has(Vector2i(3, 2)), "белая пешка на d6")
 	_check(_main._logic.get_piece_at(Vector2i(3, 2))["color"] == Logic.WHITE, "цвет на d6")
+	_check(_main._style.score == 40, "взятие на проходе: 15+25=40 очков (сейчас %d)" % _main._style.score)
 
 
 func _test_promotion() -> void:
@@ -150,6 +166,7 @@ func _test_promotion() -> void:
 	_check(_main._turn_label.text == "Ход чёрных — шах!", "подпись: шах чёрным")
 	_check(_main._status_markers.get_child_count() == 1, "подсветка короля под шахом")
 	_check(not _main._game_over, "игра продолжается")
+	_check(_main._style.score == 85, "превращение с шахом: 60+25=85 очков (сейчас %d)" % _main._style.score)
 
 
 func _test_checkmate() -> void:
@@ -165,6 +182,18 @@ func _test_checkmate() -> void:
 			layer20 = true
 	_check(layer20, "оверлей результата показан")
 	_check(_main._status_markers.get_child_count() == 1, "король под матом подсвечен")
+	# Разбор партии хранителем и итог стиля в окне результата.
+	_check(not _main._last_analysis.is_empty(), "разбор партии посчитан")
+	_check(int(_main._last_analysis.get("total_moves", 0)) == 1, "разобран 1 ход")
+	var reports: Array = _main._last_analysis.get("moves", [])
+	_check(reports.size() == 1 and str(reports[0]["san"]) == "Ra8#", "мат записан как Ra8#")
+	_check(reports.size() == 1 and str(reports[0]["quality"]) == "brilliant", "мат — блестящий ход")
+	_check(_main._style.score == 200, "мат дал 200 очков стиля (сейчас %d)" % _main._style.score)
+	var result_text := _label_texts(_main._result_layer)
+	_check(result_text.contains("Хранитель разбирает партию"), "в окне результата есть разбор хранителя")
+	_check(result_text.contains("Точность:"), "показана точность сторон")
+	_check(result_text.contains("Стиль: ранг"), "показан итог стиля")
+	_check(result_text.contains("Мат!"), "заголовок результата на месте")
 
 
 func _test_camera_rotation() -> void:
@@ -187,4 +216,19 @@ func _load(fen: String) -> void:
 	_main._rebuild_pieces()
 	_main._game_over = false
 	_main._busy = false
+	_main._style.reset()
+	_main._style_snapshots.clear()
+	_main._hide_style_popup()
+	_main._update_style_hud()
 	_main._update_status()
+
+
+func _label_texts(node: Node) -> String:
+	if node == null:
+		return ""
+	var out := ""
+	if node is Label:
+		out += (node as Label).text + "\n"
+	for c in node.get_children():
+		out += _label_texts(c)
+	return out

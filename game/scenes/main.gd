@@ -3,6 +3,8 @@ extends Node3D
 const Logic := preload("res://scripts/chess_logic.gd")
 const Bot := preload("res://scripts/chess_bot.gd")
 const HistoryPanel := preload("res://scripts/history_panel.gd")
+const GameAnalysis := preload("res://scripts/game_analysis.gd")
+const StyleMeter := preload("res://scripts/style_meter.gd")
 
 const BOARD_PATH := "res://assets/models/board/board.glb"
 const COORD_FONT := "res://assets/fonts/NotoSans-Bold.ttf"
@@ -52,12 +54,21 @@ var _result_layer: CanvasLayer
 var _promotion_layer: CanvasLayer
 var _cam_tween: Tween
 
+var _style: StyleMeter
+var _style_snapshots: Array = []
+var _style_layer: CanvasLayer
+var _style_popup: VBoxContainer
+var _style_popup_tween: Tween
+var _style_label: Label
+var _last_analysis: Dictionary = {}
+
 const CAM_DIST := 0.55
 const CAM_TILT := PI / 6.0  # наклон 30° от вертикали
 
 
 func _ready() -> void:
 	_logic = Logic.new()
+	_style = StyleMeter.new()
 	_init_player_color()
 	_apply_starter_deck()
 	_place_board()
@@ -66,6 +77,7 @@ func _ready() -> void:
 	_darken_board()
 	_init_markers()
 	_build_hud()
+	_build_style_layer()
 	_apply_camera(_logic.side_to_move, false)
 	$MenuLayer/MenuButton.pressed.connect(_on_menu_pressed)
 	if GameState.mode == "bot":
@@ -496,6 +508,17 @@ func _build_hud() -> void:
 	_turn_label.offset_right = -16.0
 	_turn_label.offset_top = 16.0
 	_turn_label.offset_bottom = 52.0
+	_style_label = Label.new()
+	_style_label.add_theme_font_size_override("font_size", 18)
+	_style_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+	_style_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	_style_label.add_theme_constant_override("outline_size", 6)
+	layer.add_child(_style_label)
+	_style_label.offset_left = 16.0
+	_style_label.offset_right = 560.0
+	_style_label.offset_top = 14.0
+	_style_label.offset_bottom = 46.0
+	_update_style_hud()
 	# Панель истории ходов отключена: пока не доработана.
 	# Отмена хода доступна в меню паузы («Отменить ход»).
 	# if GameState.mode != "online":
@@ -520,6 +543,144 @@ func _build_hud() -> void:
 	# 	_history_panel.offset_bottom = -16.0
 
 
+# ---------------------------------------------------------------- шкала стиля
+
+func _build_style_layer() -> void:
+	_style_layer = CanvasLayer.new()
+	_style_layer.layer = 12
+	add_child(_style_layer)
+	_style_popup = VBoxContainer.new()
+	_style_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_popup.alignment = BoxContainer.ALIGNMENT_CENTER
+	_style_popup.add_theme_constant_override("separation", 2)
+	_style_popup.anchor_left = 0.5
+	_style_popup.anchor_right = 0.5
+	_style_popup.offset_left = -340.0
+	_style_popup.offset_right = 340.0
+	_style_popup.offset_top = 64.0
+	_style_popup.offset_bottom = 210.0
+	_style_popup.modulate.a = 0.0
+	_style_layer.add_child(_style_popup)
+
+
+## Учитывать ли ход этого цвета в шкале стиля игрока.
+func _style_collects(color: int) -> bool:
+	if GameState.mode == "bot":
+		return color == _player_color
+	if GameState.mode == "online":
+		return color == _my_color
+	return true
+
+
+## Зарегистрировать ход на шкале стиля и запомнить снимок для отката.
+func _style_on_move(color: int, events: Array) -> void:
+	if _style == null:
+		return
+	if _style_collects(color):
+		var res: Dictionary = _style.register(events)
+		_style_snapshots.append({"history": _logic.history.size(), "meter": _style.snapshot()})
+		_update_style_hud()
+		if not events.is_empty():
+			_show_style_popup(events, res)
+	else:
+		_style_snapshots.append({"history": _logic.history.size(), "meter": _style.snapshot()})
+
+
+## Привести шкалу стиля в соответствие с текущей длиной истории (откат хода).
+func _style_sync_history() -> void:
+	if _style == null:
+		return
+	var n: int = _logic.history.size()
+	while not _style_snapshots.is_empty() and int(_style_snapshots.back().get("history", 0)) > n:
+		_style_snapshots.pop_back()
+	if _style_snapshots.is_empty():
+		_style.reset()
+	else:
+		_style.restore(_style_snapshots.back()["meter"])
+	_hide_style_popup()
+	_update_style_hud()
+
+
+func _update_style_hud() -> void:
+	if _style_label == null or _style == null:
+		return
+	var text := "Стиль: %s — %s · %d очков" % [_style.rank_id(), _style.rank_title(), _style.score]
+	if _style.combo >= 2:
+		text += " · серия ×%d" % _style.combo
+	_style_label.text = text
+
+
+func _hide_style_popup() -> void:
+	if _style_popup_tween != null and _style_popup_tween.is_valid():
+		_style_popup_tween.kill()
+	_style_popup_tween = null
+	if _style_popup != null:
+		_style_popup.modulate.a = 0.0
+		_clear_children(_style_popup)
+
+
+func _show_style_popup(events: Array, res: Dictionary) -> void:
+	if _style_popup == null:
+		return
+	_clear_children(_style_popup)
+	var title := Label.new()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+	title.add_theme_color_override("font_outline_color", Color(0.35, 0.05, 0.05, 0.95))
+	title.add_theme_constant_override("outline_size", 10)
+	if int(res.get("combo", 1)) >= 2:
+		title.text = "СЛАВА! ×%d" % int(res["combo"])
+	else:
+		title.text = "СЛАВА!"
+	_style_popup.add_child(title)
+	var names: Array = []
+	for e in events:
+		names.append(str(e.get("label", "")))
+	var ev_label := Label.new()
+	ev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ev_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ev_label.add_theme_font_size_override("font_size", 21)
+	ev_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
+	ev_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	ev_label.add_theme_constant_override("outline_size", 6)
+	ev_label.text = " · ".join(names)
+	_style_popup.add_child(ev_label)
+	var pts := Label.new()
+	pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pts.add_theme_font_size_override("font_size", 19)
+	pts.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+	pts.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	pts.add_theme_constant_override("outline_size", 5)
+	pts.text = "+%d очков крутизны" % int(res.get("points", 0))
+	_style_popup.add_child(pts)
+	if bool(res.get("rank_up", false)):
+		var rl := Label.new()
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rl.add_theme_font_size_override("font_size", 20)
+		rl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35))
+		rl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		rl.add_theme_constant_override("outline_size", 6)
+		rl.text = "РАНГ %s — %s!" % [str(res.get("rank", "")), str(res.get("rank_title", ""))]
+		_style_popup.add_child(rl)
+	if _style_popup_tween != null and _style_popup_tween.is_valid():
+		_style_popup_tween.kill()
+	_style_popup.modulate.a = 0.0
+	_style_popup.scale = Vector2(0.8, 0.8)
+	_style_popup.pivot_offset = Vector2(340.0, 60.0)
+	_style_popup_tween = create_tween()
+	_style_popup_tween.set_parallel(true)
+	_style_popup_tween.tween_property(_style_popup, "modulate:a", 1.0, 0.12)
+	_style_popup_tween.tween_property(_style_popup, "scale", Vector2.ONE, 0.22) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_style_popup_tween.set_parallel(false)
+	_style_popup_tween.tween_interval(0.9)
+	_style_popup_tween.tween_property(_style_popup, "modulate:a", 0.0, 0.35)
+
+
 func _on_history_changed() -> void:
 	_deselect()
 	_update_status()
@@ -541,6 +702,8 @@ func _on_undo_requested() -> void:
 		_result_layer.queue_free()
 		_result_layer = null
 		_game_over = false
+		_last_analysis = {}
+	_style_sync_history()
 	_rebuild_pieces()
 	_refresh_last_move_marker()
 	_update_status()
@@ -737,6 +900,11 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 		_busy = false
 		return
 	_logic.reset_redo()
+	var style_events: Array = []
+	if _style_collects(color):
+		var rec: Dictionary = _logic.history.back()
+		var is_mate: bool = _logic.last_result == Logic.RESULT_CHECKMATE
+		style_events = StyleMeter.events_for_move(rec, _logic, color, is_mate)
 	if send and GameState.mode == "online":
 		Net.send_move(move["from"], move["to"], move["promotion"])
 
@@ -791,6 +959,7 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 		pt.tween_property(fresh, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	_busy = false
+	_style_on_move(color, style_events)
 	_check_game_end()
 	_update_status()
 	_maybe_rotate_camera()
@@ -827,6 +996,10 @@ func _on_sync_received(fen: String) -> void:
 		return
 	_logic.load_fen(fen)
 	_game_over = false
+	_style_snapshots.clear()
+	_style.reset()
+	_hide_style_popup()
+	_update_style_hud()
 	_rebuild_pieces()
 	_update_status()
 	_maybe_rotate_camera()
@@ -989,6 +1162,7 @@ func _check_game_end() -> void:
 		return
 	_game_over = true
 	_record_bot_game_result()
+	_last_analysis = GameAnalysis.analyze(_logic, _player_color)
 	_build_result(_logic.last_result)
 
 
@@ -1042,10 +1216,83 @@ func _build_result(result: int) -> void:
 		sub.text = "Ничья"
 	vbox.add_child(title)
 	vbox.add_child(sub)
+	_add_analysis_block(vbox)
 	if not _logic.history.is_empty():
 		vbox.add_child(_pause_button("Отменить ход", _undo_last_move))
 	vbox.add_child(_pause_button("Начать заново", _restart))
 	vbox.add_child(_pause_button("В лобби", _to_menu))
+
+
+## Блок «Хранитель разбирает партию»: точность, лучший/худший ходы, стиль.
+func _add_analysis_block(vbox: VBoxContainer) -> void:
+	var a: Dictionary = _last_analysis
+	if a.is_empty():
+		return
+	var heading := Label.new()
+	heading.text = "Хранитель разбирает партию"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 21)
+	heading.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+	vbox.add_child(heading)
+	var acc_line := _analysis_line("Точность: белые %s%% · чёрные %s%%" % [
+		_fmt_accuracy(a["white"]["accuracy"]),
+		_fmt_accuracy(a["black"]["accuracy"]),
+	])
+	vbox.add_child(acc_line)
+	var player: Dictionary = a.get("player", {})
+	if not player.is_empty():
+		var best: Dictionary = player.get("best", {})
+		var worst: Dictionary = player.get("worst", {})
+		if not best.is_empty():
+			vbox.add_child(_analysis_line("Лучший ход: %s — %s" % [
+				GameAnalysis.format_move(best), str(best["quality_label"]),
+			]))
+		if not worst.is_empty():
+			vbox.add_child(_analysis_line("Худший ход: %s — %s" % [
+				GameAnalysis.format_move(worst), str(worst["quality_label"]),
+			]))
+		var counts: Dictionary = player.get("counts", {})
+		var parts: Array = []
+		if int(counts.get("brilliant", 0)) > 0:
+			parts.append("блестящих: %d" % int(counts["brilliant"]))
+		if int(counts.get("inaccuracy", 0)) > 0:
+			parts.append("неточностей: %d" % int(counts["inaccuracy"]))
+		if int(counts.get("mistake", 0)) > 0:
+			parts.append("ошибок: %d" % int(counts["mistake"]))
+		if int(counts.get("blunder", 0)) > 0:
+			parts.append("зевков: %d" % int(counts["blunder"]))
+		if not parts.is_empty():
+			vbox.add_child(_analysis_line("Ваши ходы: " + ", ".join(parts)))
+	if _style != null:
+		var style_text := "Стиль: ранг %s «%s» · %d очков" % [
+			_style.rank_id(), _style.rank_title(), _style.score,
+		]
+		if _style.best_combo >= 2:
+			style_text += " · лучшая серия ×%d" % _style.best_combo
+		var style_line := _analysis_line(style_text)
+		style_line.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+		vbox.add_child(style_line)
+	var verdict := Label.new()
+	verdict.text = str(a.get("verdict", ""))
+	verdict.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	verdict.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	verdict.custom_minimum_size = Vector2(520.0, 0.0)
+	verdict.add_theme_font_size_override("font_size", 16)
+	verdict.add_theme_color_override("font_color", Color(0.82, 0.86, 0.95))
+	vbox.add_child(verdict)
+
+
+func _analysis_line(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", Color(0.94, 0.94, 0.98))
+	return l
+
+
+func _fmt_accuracy(value) -> String:
+	return str(int(round(float(value))))
 
 
 func _undo_last_move() -> void:
