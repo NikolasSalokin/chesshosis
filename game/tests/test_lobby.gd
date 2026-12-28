@@ -290,31 +290,31 @@ func _init() -> void:
 		# Коллизия стен: занятые клетки закрыты, внутрь и наружу — только через дверь.
 		var wblocked: Array = lobby.get("WARDROBE_BLOCKED_CELLS")
 		_check(wblocked.size() == 5, "пять клеток гардероба закрыты коллизией (есть %d)" % wblocked.size())
-		for bc in [Vector2i(20, 25), Vector2i(20, 26), Vector2i(20, 27),
-				Vector2i(21, 25), Vector2i(21, 27)]:
+		for bc in [Vector2i(16, 25), Vector2i(16, 26), Vector2i(16, 27),
+				Vector2i(17, 25), Vector2i(17, 27)]:
 			_check(bc in wblocked, "клетка %s внутри гардероба заблокирована" % str(bc))
 		var wpad_cell: Vector2i = lobby.get("WARDROBE_CELL")
 		var wdoor_out: Vector2i = lobby.get("WARDROBE_DOOR_OUTSIDE")
-		_check(wpad_cell == Vector2i(21, 26), "кружок гардероба на клетке (21,26)")
+		_check(wpad_cell == Vector2i(17, 26), "кружок гардероба на клетке (17,26)")
 		_check(not (wpad_cell in wblocked), "клетка-кружок %s проходима" % str(wpad_cell))
 		_check(wpad_cell != wdoor_out, "кружок гардероба внутри, а не снаружи")
 		lobby.set("_cell", wdoor_out)
 		_check(lobby.call("_can_step_to", wpad_cell) == true,
 			"из клетки перед дверью гардероба вход разрешён")
-		_check(lobby.call("_can_step_to", Vector2i(20, 26)) == false, "в глубину гардероба не войти")
-		_check(lobby.call("_can_step_to", Vector2i(21, 25)) == false, "в клетку за стеной гардероба не войти")
-		lobby.set("_cell", Vector2i(22, 25))
-		_check(lobby.call("_can_step_to", Vector2i(21, 25)) == false, "сверху в клетку гардероба не войти")
-		lobby.set("_cell", Vector2i(22, 27))
-		_check(lobby.call("_can_step_to", Vector2i(21, 27)) == false, "снизу в клетку гардероба не войти")
-		lobby.set("_cell", Vector2i(21, 27))
+		_check(lobby.call("_can_step_to", Vector2i(16, 26)) == false, "в глубину гардероба не войти")
+		_check(lobby.call("_can_step_to", Vector2i(17, 25)) == false, "в клетку за стеной гардероба не войти")
+		lobby.set("_cell", Vector2i(18, 25))
+		_check(lobby.call("_can_step_to", Vector2i(17, 25)) == false, "сверху в клетку гардероба не войти")
+		lobby.set("_cell", Vector2i(18, 27))
+		_check(lobby.call("_can_step_to", Vector2i(17, 27)) == false, "снизу в клетку гардероба не войти")
+		lobby.set("_cell", Vector2i(17, 27))
 		_check(lobby.call("_can_step_to", wpad_cell) == false, "в гардероб нельзя зайти сбоку мимо двери")
-		lobby.set("_cell", Vector2i(20, 26))
+		lobby.set("_cell", Vector2i(16, 26))
 		_check(lobby.call("_can_step_to", wpad_cell) == false, "из глубины в кружок не пройти")
 		lobby.set("_cell", wpad_cell)
 		_check(lobby.call("_can_step_to", wdoor_out) == true, "выход из гардероба через дверь разрешён")
-		_check(lobby.call("_can_step_to", Vector2i(21, 25)) == false, "из гардероба нельзя выйти сквозь стену")
-		_check(lobby.call("_can_step_to", Vector2i(20, 26)) == false, "в глубину гардероба нельзя пройти")
+		_check(lobby.call("_can_step_to", Vector2i(17, 25)) == false, "из гардероба нельзя выйти сквозь стену")
+		_check(lobby.call("_can_step_to", Vector2i(16, 26)) == false, "в глубину гардероба нельзя пройти")
 		var wpad_node: MeshInstance3D = wardrobe.get_node_or_null("Pad") as MeshInstance3D
 		if wpad_node != null:
 			var wpad_world: Vector3 = wpad_node.global_position
@@ -323,8 +323,10 @@ func _init() -> void:
 				"кружок гардероба стоит посреди клетки %s (world=%s)" % [str(wpad_cell), str(wpad_world)])
 		# Дверь смотрит на восток (+X, к спавну), корпус ровно на клетках 3×2.
 		var wcenter: Vector3 = lobby.get("WARDROBE_CENTER")
-		_check(is_equal_approx(wcenter.x, -3.0) and is_equal_approx(wcenter.z, 2.5),
-			"гардероб стоит ровно на клетках 3×2 (центр=%s)" % str(wcenter))
+		_check(is_equal_approx(wcenter.x, -7.0) and is_equal_approx(wcenter.z, 2.5),
+			"гардероб стоит ровно на клетках 3×2 и сдвинут вбок (центр=%s)" % str(wcenter))
+		_check(wcenter.x < float(lobby.call("_cell_center", Vector2i(21, 23)).x) - 2.0,
+			"гардероб заметно западнее 2D-портала (x=%.2f)" % wcenter.x)
 		_check(wardrobe.global_position.distance_to(wcenter) < 0.01,
 			"корпус гардероба в центре своих клеток (pos=%s)" % str(wardrobe.global_position))
 		var wdoor: MeshInstance3D = null
@@ -380,18 +382,95 @@ func _init() -> void:
 		_check(walpha_out > 0.95, "снаружи крыша гардероба снова непрозрачная (alpha=%s)" % walpha_out)
 	var tp = lobby.get("_teleport_markers")
 	_check(tp != null and tp.size() == 3, "в данных три телепорта")
-	# Проверка срабатывания телепорта «2D бот» (лёгкий бот, классика).
+	# Проверка портала «2D» и диалога хранителя: режим, разблокировка, WIP-режимы.
 	var gs: Node = root.get_node_or_null("GameState")
 	_check(gs != null, "автолоад GameState доступен")
+	var tr := root.get_node_or_null("Transitions")
+	var tr_busy: bool = tr.get("_busy") if tr != null else false
+	if tr != null:
+		tr.set("_busy", true)
 	if gs != null:
+		var orig_mode: String = gs.get("mode")
+		var orig_variant: String = gs.get("variant")
+		var orig_diff: String = gs.get("bot_difficulty")
+		var orig_unlocked: bool = gs.get("special_modes_unlocked")
+		var orig_skill: float = gs.get("bot_skill")
+		var orig_cell: Vector2i = lobby.get("_cell")
+		var guide_cell: Vector2i = lobby.get("GUIDE_CELL")
+		_check(lobby.call("_can_step_to", guide_cell) == false,
+			"клетка хранителя %s занята (нельзя наступить)" % str(guide_cell))
 		lobby.set("_cell", Vector2i(21, 23))
 		lobby.call("_check_teleport")
 		_check(lobby.get("_portal_at") == 0, "портал под пешкой найден")
+		lobby.call("_check_guide")
+		_check(lobby.get("_guide_open") == true, "на 2D-портале открывается диалог хранителя")
+		var gdialog: Control = lobby.get("_guide_dialog")
+		_check(gdialog != null and gdialog.visible, "диалог хранителя виден")
+		var gbody: Label = lobby.get("_guide_body")
+		var btn_classic: Button = lobby.get("_guide_btn_classic")
+		var btn_mods: Button = lobby.get("_guide_btn_modifiers")
+		var btn_events: Button = lobby.get("_guide_btn_events")
+		_check(btn_classic != null and btn_classic.text == "Обычный 2D",
+			"кнопка обычного режима подписана «Обычный 2D»")
+		_check(btn_mods != null and btn_mods.text == "Модификаторы",
+			"кнопка модификаторов есть")
+		_check(btn_events != null and btn_events.text == "Случайные события",
+			"кнопка случайных событий есть")
+		# До победы над ботом особые режимы заблокированы.
+		gs.set("special_modes_unlocked", false)
+		lobby.call("_guide_set_view")
+		_check(btn_mods.disabled and btn_events.disabled,
+			"до разблокировки кнопки особых режимов неактивны")
+		var locked_text: String = gbody.text
+		lobby.call("_on_guide_modifiers_pressed")
+		_check(lobby.get("_guide_open") == true and gbody.text == locked_text,
+			"заблокированная кнопка не запускает режим")
+		# После разблокировки кнопки активны, но показывают «в разработке».
+		gs.set("special_modes_unlocked", true)
+		lobby.call("_guide_set_view")
+		_check(not btn_mods.disabled and not btn_events.disabled,
+			"после разблокировки кнопки особых режимов активны")
+		lobby.call("_on_guide_modifiers_pressed")
+		_check(lobby.get("_guide_open") == true and gbody.text.contains("разработке"),
+			"модификаторы сообщают, что режим в разработке")
+		lobby.call("_guide_set_view")
+		lobby.call("_on_guide_events_pressed")
+		_check(lobby.get("_guide_open") == true and gbody.text.contains("разработке"),
+			"случайные события сообщают, что режим в разработке")
+		gs.set("special_modes_unlocked", orig_unlocked)
+		lobby.call("_guide_set_view")
+		# Пробел на портале открывает диалог, а не уносит сразу.
+		lobby.call("_close_guide")
+		var accept := InputEventAction.new()
+		accept.action = "ui_accept"
+		accept.pressed = true
+		lobby.call("_unhandled_input", accept)
+		_check(lobby.get("_guide_open") == true, "Пробел на 2D-портале открывает диалог")
+		lobby.call("_close_guide")
+		# Телепорт через данные портала включает адаптивного бота.
 		lobby.call("_do_teleport")
 		lobby.set("_teleporting", false)
 		_check(gs.get("mode") == "bot", "телепорт задаёт режим bot")
 		_check(gs.get("variant") == "classic", "телепорт задаёт вариант classic")
-		_check(gs.get("bot_difficulty") == "easy", "телепорт задаёт сложность easy")
+		_check(gs.get("bot_difficulty") == "adaptive", "телепорт задаёт адаптивного бота")
+		# Кнопка обычного 2D тоже запускает адаптивного бота.
+		gs.set("bot_difficulty", "")
+		lobby.call("_open_guide")
+		lobby.call("_on_guide_classic_pressed")
+		_check(gs.get("bot_difficulty") == "adaptive",
+			"кнопка «Обычный 2D» включает адаптивного бота")
+		_check(lobby.get("_guide_open") == false, "после запуска диалог закрыт")
+		gs.set("mode", orig_mode)
+		gs.set("variant", orig_variant)
+		gs.set("bot_difficulty", orig_diff)
+		gs.set("special_modes_unlocked", orig_unlocked)
+		gs.set("bot_skill", orig_skill)
+		lobby.set("_cell", orig_cell)
+		lobby.call("_check_teleport")
+		lobby.call("_check_guide")
+		lobby.call("_close_guide")
+	if tr != null:
+		tr.set("_busy", tr_busy)
 	# --- наклейки: каталог, надеть на пешку, сохранить в профиль ---
 	_check(not Stickers.catalog().is_empty(),
 		"каталог наклеек не пуст (есть %d)" % Stickers.catalog().size())

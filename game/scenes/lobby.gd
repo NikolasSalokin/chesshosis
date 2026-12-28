@@ -69,24 +69,25 @@ const GUIDE_COLOR := Color(0.56, 0.22, 0.86)
 const GUIDE_HEIGHT := 0.85
 const GUIDE_HAT_COLOR := Color(0.24, 0.10, 0.46)
 const GUIDE_HAT_BAND := Color(0.95, 0.78, 0.28)
-## Гардероб 3×2 клетки: занимает клетки (20..21 × 25..27), центр (-3.0, 2.5).
+## Гардероб 3×2 клетки: занимает клетки (16..17 × 25..27), центр (-7.0, 2.5).
+## Сдвинут вбок (на запад) от 2D-портала (21,23), чтобы не стоять под ним.
 ## В Sculta фасад (+Y) экспортируется в Godot -Z, поэтому при rot_y = -PI/2
 ## дверь смотрит на восток (+X) — к спавну и кружку. Крыша — отдельная
 ## модель: снаружи непрозрачная, когда пешка встала на кружок — прозрачная.
 const WARDROBE_BODY_PATH := "res://assets/models/lobby/wardrobe.glb"
 const WARDROBE_ROOF_PATH := "res://assets/models/lobby/wardrobe_roof.glb"
-const WARDROBE_CENTER := Vector3(-3.0, 0.0, 2.5)
+const WARDROBE_CENTER := Vector3(-7.0, 0.0, 2.5)
 const WARDROBE_ROT_Y := -PI / 2.0
-## Кружок-площадка в дверном проёме (клетка (21,26)) — как у лавки.
-const WARDROBE_CELL := Vector2i(21, 26)
-const WARDROBE_INSIDE_CELLS := [Vector2i(21, 26)]
+## Кружок-площадка в дверном проёме (клетка (17,26)) — как у лавки.
+const WARDROBE_CELL := Vector2i(17, 26)
+const WARDROBE_INSIDE_CELLS := [Vector2i(17, 26)]
 ## Клетка снаружи прямо перед дверью: вход и выход только через неё.
-const WARDROBE_DOOR_OUTSIDE := Vector2i(22, 26)
+const WARDROBE_DOOR_OUTSIDE := Vector2i(18, 26)
 ## Занятые гардеробом клетки с коллизией (стены и мебель): внутрь — только
 ## через дверь, на кружок в проёме.
 const WARDROBE_BLOCKED_CELLS := [
-	Vector2i(20, 25), Vector2i(20, 26), Vector2i(20, 27),
-	Vector2i(21, 25), Vector2i(21, 27),
+	Vector2i(16, 25), Vector2i(16, 26), Vector2i(16, 27),
+	Vector2i(17, 25), Vector2i(17, 27),
 ]
 const WARDROBE_ROOF_OPAQUE := 1.0
 const WARDROBE_ROOF_CLEAR := 0.08
@@ -915,9 +916,9 @@ func _build_guide_ui(layer: CanvasLayer) -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(hb)
 
-	_guide_btn_classic = _merchant_button("Обычная 2D", hb)
-	_guide_btn_modifiers = _merchant_button("Особые режимы", hb)
-	_guide_btn_events = _merchant_button("События", hb)
+	_guide_btn_classic = _merchant_button("Обычный 2D", hb)
+	_guide_btn_modifiers = _merchant_button("Модификаторы", hb)
+	_guide_btn_events = _merchant_button("Случайные события", hb)
 	_guide_btn_close = _merchant_button("Закрыть", hb)
 	_guide_btn_classic.pressed.connect(_on_guide_classic_pressed)
 	_guide_btn_modifiers.pressed.connect(_on_guide_modifiers_pressed)
@@ -930,9 +931,9 @@ func _guide_set_view() -> void:
 	_guide_btn_modifiers.disabled = not unlocked
 	_guide_btn_events.disabled = not unlocked
 	if unlocked:
-		_guide_body.text = "Портал открыт. Обычная 2D и особые режимы доступны."
+		_guide_body.text = "Куда отправить? Обычный 2D, модификаторы\nили случайные события."
 	else:
-		_guide_body.text = "Портал ведёт в 2D. Особые режимы откроются\nпосле победы над ботом."
+		_guide_body.text = "Куда отправить? Обычный 2D доступен сразу.\nОсобые режимы откроются после победы над ботом."
 
 
 func _open_guide() -> void:
@@ -958,26 +959,27 @@ func _on_guide_classic_pressed() -> void:
 	_close_guide()
 	GameState.mode = "bot"
 	GameState.variant = "classic"
-	GameState.bot_difficulty = "easy"
+	GameState.bot_difficulty = "adaptive"
 	Transitions.goto_scene("res://scenes/main.tscn")
 
 
 func _on_guide_modifiers_pressed() -> void:
-	_close_guide()
-	GameState.mode = "bot"
-	GameState.variant = "modifiers"
-	Transitions.goto_scene("res://scenes/main.tscn")
+	if not GameState.has_special_modes_unlocked():
+		return
+	_guide_body.text = "Режим «Модификаторы» в разработке."
 
 
 func _on_guide_events_pressed() -> void:
-	_close_guide()
-	GameState.mode = "bot"
-	GameState.variant = "events"
-	Transitions.goto_scene("res://scenes/main.tscn")
+	if not GameState.has_special_modes_unlocked():
+		return
+	_guide_body.text = "Режим «Случайные события» в разработке."
 
 
 func _check_guide() -> void:
-	_guide_at = _cell == GUIDE_CELL
+	_guide_at = _cell == GUIDE_CELL or _portal_at == 0
+	if _portal_at == 0 and not _guide_open and not _teleporting:
+		_open_guide()
+		return
 	if not _guide_at and _guide_open:
 		_close_guide()
 	_update_interact_prompt()
@@ -1067,6 +1069,8 @@ func _update_interact_prompt() -> void:
 		text = "Пробел — поговорить с торговцем"
 	elif _wardrobe_at_pad:
 		text = "Пробел — открыть гардероб" if not _wardrobe_open else "Пробел — закрыть гардероб"
+	elif _portal_at == 0:
+		text = "" if _guide_open else "Пробел — поговорить с хранителем"
 	elif _portal_at >= 0:
 		text = "Пробел — перейти: %s" % str(_teleport_markers[_portal_at].get("label", "?"))
 	elif _guide_at:
@@ -1831,7 +1835,7 @@ func _create_teleport_markers() -> void:
 			"scene": "res://scenes/main.tscn",
 			"mode": "bot",
 			"variant": "classic",
-			"difficulty": "easy",
+			"difficulty": "adaptive",
 			"model": "res://assets/models/lobby/portal_classic.glb",
 			"rot_y": 0.0,
 			"label_y": 2.45,
@@ -2041,7 +2045,7 @@ func _build_wardrobe() -> void:
 	_apply_wardrobe_roof_alpha()
 
 	# Кружок в дверном проёме: локальный -Z — сторона двери (после
-	# rot_y = -PI/2 это восток, world +X), поэтому z=-0.5 → клетка (21,26).
+	# rot_y = -PI/2 это восток, world +X), поэтому z=-0.5 → клетка (17,26).
 	var pad := MeshInstance3D.new()
 	pad.name = "Pad"
 	var cyl := CylinderMesh.new()
@@ -2321,6 +2325,8 @@ func _can_step_to(target: Vector2i) -> bool:
 		return false
 	if _cell == WARDROBE_CELL and target != WARDROBE_DOOR_OUTSIDE:
 		return false
+	if target == GUIDE_CELL:
+		return false
 	return true
 
 
@@ -2386,7 +2392,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_interact_prompt()
 		return
 	if event.is_action_pressed("ui_accept"):
-		if _portal_at >= 0:
+		if _portal_at == 0:
+			_open_guide()
+		elif _portal_at >= 0:
 			_do_teleport()
 		elif _shop_at_pad:
 			_open_merchant_dialog()
