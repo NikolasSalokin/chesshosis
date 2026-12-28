@@ -26,6 +26,47 @@ const PROMOTION_POINTS := 60
 const COMBO_STEP := 0.25
 const COMBO_MAX_MULT := 3.0
 
+## Реплики-комментарии к событиям хода. Выбираются случайно и показываются
+## второй строкой под названием события.
+const PHRASES := {
+	"capture": [
+		"Забрал своё!",
+		"Минус фигура!",
+		"Добыча!",
+		"Хрусть!",
+		"Метко!",
+	],
+	"en_passant": [
+		"Мимо кассы!",
+		"Коварный удар!",
+		"Не заметил!",
+	],
+	"castling": [
+		"Король в домике!",
+		"Бастион!",
+		"Уютно!",
+		"Тик-так — и в дамки!",
+	],
+	"promotion": [
+		"Пешка выросла!",
+		"Новая кровь!",
+		"Ферзь из пешки!",
+		"Дамка на воле!",
+	],
+	"mate": [
+		"Король пал!",
+		"Дело закрыто!",
+		"Тишина в зале!",
+		"Партия!",
+	],
+	"check": [
+		"Королю нездоровится!",
+		"Под давлением!",
+		"Не дышать!",
+		"Осторожно, король!",
+	],
+}
+
 var score := 0
 var best_score := 0
 var combo := 0
@@ -136,18 +177,35 @@ static func events_for_move(rec: Dictionary, logic, color: int, mate: bool) -> A
 		var piece = cap.get("piece")
 		cap_points += _capture_value(piece)
 	if cap_points > 0:
-		events.append({"id": "capture", "label": "ВЗЯТИЕ!", "points": cap_points})
+		events.append(_make_event("capture", "ВЗЯТИЕ!", cap_points))
 	if str(move.get("special", "")) == "en_passant":
-		events.append({"id": "en_passant", "label": "НА ПРОХОДЕ!", "points": EN_PASSANT_POINTS})
+		events.append(_make_event("en_passant", "НА ПРОХОДЕ!", EN_PASSANT_POINTS))
 	if str(move.get("special", "")) == "castling":
-		events.append({"id": "castling", "label": "РОКИРОВКА!", "points": CASTLE_POINTS})
+		events.append(_make_event("castling", "РОКИРОВКА!", CASTLE_POINTS))
 	if str(move.get("promotion", "")) != "":
-		events.append({"id": "promotion", "label": "ПРЕВРАЩЕНИЕ!", "points": PROMOTION_POINTS})
+		events.append(_make_event("promotion", "ПРЕВРАЩЕНИЕ!", PROMOTION_POINTS))
 	if mate:
-		events.append({"id": "mate", "label": "МАТ!", "points": MATE_POINTS})
+		events.append(_make_event("mate", "МАТ!", MATE_POINTS))
 	elif logic.is_in_check(1 - color):
-		events.append({"id": "check", "label": "ШАХ!", "points": CHECK_POINTS})
+		events.append(_make_event("check", "ШАХ!", CHECK_POINTS))
 	return events
+
+
+static func _make_event(id: String, label: String, points: int) -> Dictionary:
+	return {
+		"id": id,
+		"label": label,
+		"phrase": pick_phrase(id, label),
+		"points": points,
+	}
+
+
+## Случайная реплика для события; если пул пуст — само название события.
+static func pick_phrase(id: String, fallback: String = "") -> String:
+	var pool: Array = PHRASES.get(id, [])
+	if pool.is_empty():
+		return fallback
+	return str(pool[randi() % pool.size()])
 
 
 static func _capture_value(piece) -> int:

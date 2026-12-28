@@ -18,6 +18,11 @@ const BOT_MOVE_TIME := 0.7  # ход бота анимируем медленн�
 const MARKER_Y := 0.0136
 const PROMOTION_NAMES := {"queen": "Ферзь", "rook": "Ладья", "bishop": "Слон", "knight": "Конь"}
 
+const STYLE_POPUP_HOLD := 3.0    # сколько секунд висит комментарий хода
+const STYLE_POPUP_FADE := 0.45
+const POPUP_DIR := "res://assets/popups/"
+const STYLE_POPUP_IMAGE_SIZE := Vector2(440.0, 110.0)
+
 var _board: Node3D
 var _pause_layer: CanvasLayer
 
@@ -59,6 +64,7 @@ var _style_snapshots: Array = []
 var _style_layer: CanvasLayer
 var _style_popup: VBoxContainer
 var _style_popup_tween: Tween
+var _style_popup_textures: Dictionary = {}   # event id -> Texture2D (кэш/подмена)
 var _style_label: Label
 var _last_analysis: Dictionary = {}
 
@@ -514,7 +520,7 @@ func _build_hud() -> void:
 	_style_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
 	_style_label.add_theme_constant_override("outline_size", 6)
 	layer.add_child(_style_label)
-	_style_label.offset_left = 16.0
+	_style_label.offset_left = 128.0
 	_style_label.offset_right = 560.0
 	_style_label.offset_top = 14.0
 	_style_label.offset_bottom = 46.0
@@ -551,16 +557,81 @@ func _build_style_layer() -> void:
 	add_child(_style_layer)
 	_style_popup = VBoxContainer.new()
 	_style_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_style_popup.alignment = BoxContainer.ALIGNMENT_CENTER
-	_style_popup.add_theme_constant_override("separation", 2)
+	_style_popup.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_style_popup.add_theme_constant_override("separation", 0)
 	_style_popup.anchor_left = 0.5
 	_style_popup.anchor_right = 0.5
-	_style_popup.offset_left = -340.0
-	_style_popup.offset_right = 340.0
-	_style_popup.offset_top = 64.0
-	_style_popup.offset_bottom = 210.0
+	_style_popup.offset_left = -390.0
+	_style_popup.offset_right = 390.0
+	_style_popup.offset_top = 54.0
+	_style_popup.offset_bottom = 430.0
 	_style_popup.modulate.a = 0.0
 	_style_layer.add_child(_style_popup)
+
+
+func _style_popup_panel_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.045, 0.085, 0.84)
+	sb.border_color = Color(1.0, 0.78, 0.30, 0.9)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(18)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 10.0
+	sb.shadow_offset = Vector2(0.0, 4.0)
+	sb.content_margin_left = 28.0
+	sb.content_margin_right = 28.0
+	sb.content_margin_top = 14.0
+	sb.content_margin_bottom = 16.0
+	return sb
+
+
+func _popup_label(text: String, font_size: int, color: Color, outline: Color, outline_size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(540.0, 0.0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", outline)
+	l.add_theme_constant_override("outline_size", outline_size)
+	return l
+
+
+## Текстура для всплывашки: res://assets/popups/<id>.png, <id>_2.png ... <id>_4.png.
+## Если файлов нет — возвращает null, и всплывашка остаётся текстовой.
+func _popup_texture(event_id: String) -> Texture2D:
+	if _style_popup_textures.has(event_id):
+		return _style_popup_textures[event_id] as Texture2D
+	var found: Array[String] = []
+	var base := POPUP_DIR + event_id + ".png"
+	if ResourceLoader.exists(base):
+		found.append(base)
+	for i in range(2, 5):
+		var p: String = POPUP_DIR + "%s_%d.png" % [event_id, i]
+		if ResourceLoader.exists(p):
+			found.append(p)
+	var tex: Texture2D = null
+	if not found.is_empty():
+		tex = load(found[randi() % found.size()]) as Texture2D
+	_style_popup_textures[event_id] = tex
+	return tex
+
+
+## Самая весомая картинка среди событий хода (мат важнее шаха и т.п.).
+func _pick_popup_image(events: Array) -> Texture2D:
+	var best_points := -1
+	var best_tex: Texture2D = null
+	for e in events:
+		var tex := _popup_texture(str(e.get("id", "")))
+		if tex == null:
+			continue
+		var pts := int(e.get("points", 0))
+		if best_tex == null or pts > best_points:
+			best_points = pts
+			best_tex = tex
+	return best_tex
 
 
 ## Учитывать ли ход этого цвета в шкале стиля игрока.
@@ -623,62 +694,68 @@ func _show_style_popup(events: Array, res: Dictionary) -> void:
 	if _style_popup == null:
 		return
 	_clear_children(_style_popup)
-	var title := Label.new()
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
-	title.add_theme_color_override("font_outline_color", Color(0.35, 0.05, 0.05, 0.95))
-	title.add_theme_constant_override("outline_size", 10)
+
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", _style_popup_panel_style())
+	_style_popup.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 5)
+	panel.add_child(box)
+
+	var tex := _pick_popup_image(events)
+	if tex != null:
+		var img := TextureRect.new()
+		img.texture = tex
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		img.custom_minimum_size = STYLE_POPUP_IMAGE_SIZE
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		img.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(img)
+
+	var title_text := "СЛАВА!"
 	if int(res.get("combo", 1)) >= 2:
-		title.text = "СЛАВА! ×%d" % int(res["combo"])
-	else:
-		title.text = "СЛАВА!"
-	_style_popup.add_child(title)
+		title_text = "СЛАВА! ×%d" % int(res["combo"])
+	box.add_child(_popup_label(title_text, 36, Color(1.0, 0.85, 0.30), Color(0.35, 0.05, 0.05, 0.95), 10))
+
 	var names: Array = []
+	var phrases: Array = []
 	for e in events:
-		names.append(str(e.get("label", "")))
-	var ev_label := Label.new()
-	ev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ev_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ev_label.add_theme_font_size_override("font_size", 21)
-	ev_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-	ev_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	ev_label.add_theme_constant_override("outline_size", 6)
-	ev_label.text = " · ".join(names)
-	_style_popup.add_child(ev_label)
-	var pts := Label.new()
-	pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pts.add_theme_font_size_override("font_size", 19)
-	pts.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
-	pts.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	pts.add_theme_constant_override("outline_size", 5)
-	pts.text = "+%d очков крутизны" % int(res.get("points", 0))
-	_style_popup.add_child(pts)
+		var label := str(e.get("label", ""))
+		names.append(label)
+		var phrase := str(e.get("phrase", ""))
+		if phrase != "" and phrase != label:
+			phrases.append(phrase)
+	box.add_child(_popup_label(" · ".join(names), 23, Color(1.0, 0.95, 0.82), Color(0, 0, 0, 0.85), 6))
+	if not phrases.is_empty():
+		box.add_child(_popup_label(" ".join(phrases), 18, Color(0.93, 0.86, 1.0), Color(0, 0, 0, 0.85), 5))
+
+	var pts_text := "+%d очков крутизны" % int(res.get("points", 0))
+	if int(res.get("combo", 1)) >= 2:
+		pts_text += " · серия ×%d" % int(res["combo"])
+	box.add_child(_popup_label(pts_text, 20, Color(0.72, 0.95, 1.0), Color(0, 0, 0, 0.85), 5))
+
 	if bool(res.get("rank_up", false)):
-		var rl := Label.new()
-		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rl.add_theme_font_size_override("font_size", 20)
-		rl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35))
-		rl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-		rl.add_theme_constant_override("outline_size", 6)
-		rl.text = "РАНГ %s — %s!" % [str(res.get("rank", "")), str(res.get("rank_title", ""))]
-		_style_popup.add_child(rl)
+		var rank_text := "РАНГ %s — %s!" % [str(res.get("rank", "")), str(res.get("rank_title", ""))]
+		box.add_child(_popup_label(rank_text, 21, Color(1.0, 0.55, 0.35), Color(0, 0, 0, 0.85), 6))
+
 	if _style_popup_tween != null and _style_popup_tween.is_valid():
 		_style_popup_tween.kill()
 	_style_popup.modulate.a = 0.0
-	_style_popup.scale = Vector2(0.8, 0.8)
-	_style_popup.pivot_offset = Vector2(340.0, 60.0)
+	_style_popup.scale = Vector2(0.82, 0.82)
+	_style_popup.pivot_offset = Vector2(390.0, 110.0)
 	_style_popup_tween = create_tween()
 	_style_popup_tween.set_parallel(true)
 	_style_popup_tween.tween_property(_style_popup, "modulate:a", 1.0, 0.12)
 	_style_popup_tween.tween_property(_style_popup, "scale", Vector2.ONE, 0.22) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_style_popup_tween.set_parallel(false)
-	_style_popup_tween.tween_interval(0.9)
-	_style_popup_tween.tween_property(_style_popup, "modulate:a", 0.0, 0.35)
+	_style_popup_tween.tween_interval(STYLE_POPUP_HOLD)
+	_style_popup_tween.tween_property(_style_popup, "modulate:a", 0.0, STYLE_POPUP_FADE)
 
 
 func _on_history_changed() -> void:

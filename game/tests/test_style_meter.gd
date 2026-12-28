@@ -87,7 +87,19 @@ func _test_capture_and_check_events() -> void:
 	var points := 0
 	for e in events:
 		points += int(e["points"])
+		_check(_phrase_in_pool(e), "реплика события %s из пула (получено «%s»)" % [e["id"], e.get("phrase", "")])
 	_check(points == 75, "взятие ладьи (50) + шах (25) = 75 (получено %d)" % points)
+	for id in ["capture", "en_passant", "castling", "promotion", "mate", "check"]:
+		_check(StyleMeter.PHRASES.has(id) and not StyleMeter.PHRASES[id].is_empty(), "пул реплик для %s задан" % id)
+	_check(StyleMeter.pick_phrase("unknown_event", "ЗАПАС!") == "ЗАПАС!", "для неизвестного события — запасная реплика")
+
+
+func _phrase_in_pool(event: Dictionary) -> bool:
+	var phrase := str(event.get("phrase", ""))
+	if phrase.is_empty():
+		return false
+	var pool: Array = StyleMeter.PHRASES.get(str(event.get("id", "")), [])
+	return pool.has(phrase)
 
 
 func _test_castling_event() -> void:
@@ -99,6 +111,7 @@ func _test_castling_event() -> void:
 	var events: Array = StyleMeter.events_for_move(rec, logic, Logic.WHITE, false)
 	var ids := _event_ids(events)
 	_check(ids.has("castling"), "событие рокировки")
+	_check(_phrase_in_pool(events[0]), "у рокировки есть реплика из пула")
 	var points := 0
 	for e in events:
 		points += int(e["points"])
@@ -115,6 +128,7 @@ func _test_mate_event() -> void:
 	var events: Array = StyleMeter.events_for_move(rec, logic, Logic.BLACK, true)
 	var ids := _event_ids(events)
 	_check(ids.has("mate"), "событие мата")
+	_check(_phrase_in_pool(events[0]), "у мата есть реплика из пула")
 	_check(not ids.has("check"), "мат не дублируется шахом")
 	var points := 0
 	for e in events:
@@ -132,6 +146,8 @@ func _test_promotion_event() -> void:
 	var ids := _event_ids(events)
 	_check(ids.has("promotion"), "событие превращения")
 	_check(ids.has("check"), "новый ферзь даёт шах")
+	for e in events:
+		_check(_phrase_in_pool(e), "реплика превращения/шаха из пула")
 	var points := 0
 	for e in events:
 		points += int(e["points"])

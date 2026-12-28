@@ -4,6 +4,7 @@ extends SceneTree
 ## Запуск: godot --headless --path game -s res://tests/test_main_scene.gd
 
 const Logic := preload("res://scripts/chess_logic.gd")
+const StyleMeter := preload("res://scripts/style_meter.gd")
 
 var _fail := 0
 var _checks := 0
@@ -90,6 +91,10 @@ func _test_click_and_move() -> void:
 
 func _test_castling() -> void:
 	print("Сцена: рокировка (1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.O-O)")
+	# Подменяем текстуру события, чтобы проверить вывод PNG-пака без файлов на диске.
+	var img := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1.0, 0.8, 0.25, 1.0))
+	_main._style_popup_textures["castling"] = ImageTexture.create_from_image(img)
 	await _seq_wait(Vector2i(4, 1), Vector2i(4, 3))
 	await _seq_wait(Vector2i(6, 7), Vector2i(5, 5))
 	await _seq_wait(Vector2i(1, 0), Vector2i(2, 2))
@@ -117,6 +122,19 @@ func _test_castling() -> void:
 	_check(popup_text.contains("СЛАВА!"), "всплывашка славы показана")
 	_check(popup_text.contains("РОКИРОВКА!"), "всплывашка называет событие")
 	_check(popup_text.contains("+30"), "всплывашка показывает очки")
+	var phrase_shown := false
+	for p in StyleMeter.PHRASES["castling"]:
+		if popup_text.contains(str(p)):
+			phrase_shown = true
+	_check(phrase_shown, "всплывашка показывает реплику-комментарий")
+	_check(_main._style_popup.get_child_count() == 1 and _main._style_popup.get_child(0) is PanelContainer, "всплывашка в красивой панели")
+	var texrect := _find_texture_rect(_main._style_popup)
+	_check(texrect != null, "картинка события показана во всплывашке")
+	_check(texrect != null and texrect.texture == _main._style_popup_textures["castling"], "подставлена нужная текстура")
+	var consts: Dictionary = _main.get_script().get_script_constant_map()
+	_check(float(consts.get("STYLE_POPUP_HOLD", 0.0)) >= 2.5, "комментарий висит дольше 2.5 с")
+	_check(str(consts.get("POPUP_DIR", "")) == "res://assets/popups/", "папка PNG-пака задана")
+	_check(_main._popup_texture("no_such_event") == null, "без PNG всплывашка остаётся текстовой")
 	# Откат хода возвращает шкалу стиля к состоянию до рокировки.
 	_main._on_undo_requested()
 	_check(_main._logic.history.size() == 6, "рокировка откатана")
@@ -232,3 +250,15 @@ func _label_texts(node: Node) -> String:
 	for c in node.get_children():
 		out += _label_texts(c)
 	return out
+
+
+func _find_texture_rect(node: Node) -> TextureRect:
+	if node == null:
+		return null
+	if node is TextureRect:
+		return node as TextureRect
+	for c in node.get_children():
+		var found := _find_texture_rect(c)
+		if found != null:
+			return found
+	return null
