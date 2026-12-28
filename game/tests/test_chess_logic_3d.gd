@@ -19,6 +19,7 @@ func _init() -> void:
 	_test_king()
 	_test_check_and_checkmate()
 	_test_stalemate()
+	_test_insufficient_material()
 	_test_promotion()
 	_test_make_and_undo()
 	_test_fen_roundtrip()
@@ -233,6 +234,22 @@ func _test_check_and_checkmate() -> void:
 	_check(king_moves.is_empty(), "у чёрного короля нет легальных ходов (получено %d)" % king_moves.size())
 	_check(logic.get_result() == Logic3D.RESULT_CHECKMATE, "позиция — мат")
 	_check(not logic.has_any_legal_move(), "у чёрных нет ни одного легального хода")
+
+
+func _test_insufficient_material() -> void:
+	var logic := Logic3D.new()
+	# Два короля: мат невозможен — принудительная ничья.
+	logic.load_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1")
+	_check(logic.get_result() == Logic3D.RESULT_DRAW, "два короля — ничья по материалу")
+	# Король + слон против короля — тоже ничья.
+	logic.load_fen("4k3/8/8/8/8/8/8/3BK3 w - - 0 1")
+	_check(logic.get_result() == Logic3D.RESULT_DRAW, "король+слон против короля — ничья")
+	# Пешка — игра продолжается.
+	logic.load_fen("4k3/8/8/8/8/8/8/P3K3 w - - 0 1")
+	_check(logic.get_result() == Logic3D.RESULT_PLAYING, "пешка — игра продолжается")
+	# Ладья — игра продолжается.
+	logic.load_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+	_check(logic.get_result() == Logic3D.RESULT_PLAYING, "ладья — игра продолжается")
 
 
 func _test_stalemate() -> void:

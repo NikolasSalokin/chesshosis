@@ -1374,6 +1374,9 @@ func _build_result(result: int) -> void:
 	if result == Logic.RESULT_CHECKMATE:
 		title.text = "Мат!"
 		sub.text = "Победили белые" if Logic.opposite(_logic.side_to_move) == Logic.WHITE else "Победили чёрные"
+	elif result == Logic.RESULT_DRAW:
+		title.text = "Ничья"
+		sub.text = "Недостаточно материала для мата"
 	else:
 		title.text = "Пат"
 		sub.text = "Ничья"
