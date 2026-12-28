@@ -18,10 +18,10 @@ const CAPTURE_POINTS := {
 	"queen": 80,
 }
 const DEFAULT_CAPTURE_POINTS := 25
-const CHECK_POINTS := 25
+const CHECK_POINTS := 15
 const MATE_POINTS := 200
-const CASTLE_POINTS := 30
-const EN_PASSANT_POINTS := 25
+const CASTLE_POINTS := 10
+const EN_PASSANT_POINTS := 20
 const PROMOTION_POINTS := 60
 const COMBO_STEP := 0.25
 const COMBO_MAX_MULT := 3.0

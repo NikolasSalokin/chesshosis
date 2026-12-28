@@ -88,7 +88,7 @@ func _test_capture_and_check_events() -> void:
 	for e in events:
 		points += int(e["points"])
 		_check(_phrase_in_pool(e), "реплика события %s из пула (получено «%s»)" % [e["id"], e.get("phrase", "")])
-	_check(points == 75, "взятие ладьи (50) + шах (25) = 75 (получено %d)" % points)
+	_check(points == 65, "взятие ладьи (50) + шах (15) = 65 (получено %d)" % points)
 	for id in ["capture", "en_passant", "castling", "promotion", "mate", "check"]:
 		_check(StyleMeter.PHRASES.has(id) and not StyleMeter.PHRASES[id].is_empty(), "пул реплик для %s задан" % id)
 	_check(StyleMeter.pick_phrase("unknown_event", "ЗАПАС!") == "ЗАПАС!", "для неизвестного события — запасная реплика")
@@ -115,7 +115,7 @@ func _test_castling_event() -> void:
 	var points := 0
 	for e in events:
 		points += int(e["points"])
-	_check(points == 30, "рокировка = 30 (получено %d)" % points)
+	_check(points == 10, "рокировка = 10 (получено %d)" % points)
 
 
 func _test_mate_event() -> void:
@@ -151,4 +151,4 @@ func _test_promotion_event() -> void:
 	var points := 0
 	for e in events:
 		points += int(e["points"])
-	_check(points == 85, "превращение (60) + шах (25) = 85 (получено %d)" % points)
+	_check(points == 75, "превращение (60) + шах (15) = 75 (получено %d)" % points)

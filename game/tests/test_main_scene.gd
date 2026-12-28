@@ -115,13 +115,13 @@ func _test_castling() -> void:
 	_check(_main._piece_nodes.has(Vector2i(5, 7)), "узел ладьи на f1")
 	_check(_main._logic.history.size() == 7, "7 ходов сделано")
 	# Рокировка — эффектный ход: всплывает «СЛАВА!» и капают очки крутизны.
-	_check(_main._style.score == 30, "рокировка дала 30 очков стиля (сейчас %d)" % _main._style.score)
+	_check(_main._style.score == 10, "рокировка дала 10 очков стиля (сейчас %d)" % _main._style.score)
 	_check(_main._style.combo == 1, "серия стиля началась")
-	_check(_main._style_label.text.contains("30"), "HUD шкалы стиля показывает очки")
+	_check(_main._style_label.text.contains("10"), "HUD шкалы стиля показывает очки")
 	var popup_text := _label_texts(_main._style_popup)
 	_check(popup_text.contains("СЛАВА!"), "всплывашка славы показана")
 	_check(popup_text.contains("РОКИРОВКА!"), "всплывашка называет событие")
-	_check(popup_text.contains("+30"), "всплывашка показывает очки")
+	_check(popup_text.contains("+10"), "всплывашка показывает очки")
 	var phrase_shown := false
 	for p in StyleMeter.PHRASES["castling"]:
 		if popup_text.contains(str(p)):
@@ -164,7 +164,7 @@ func _test_en_passant() -> void:
 	_check(not _main._piece_nodes.has(Vector2i(3, 3)), "узел снятой пешки удалён")
 	_check(_main._piece_nodes.has(Vector2i(3, 2)), "белая пешка на d6")
 	_check(_main._logic.get_piece_at(Vector2i(3, 2))["color"] == Logic.WHITE, "цвет на d6")
-	_check(_main._style.score == 40, "взятие на проходе: 15+25=40 очков (сейчас %d)" % _main._style.score)
+	_check(_main._style.score == 35, "взятие на проходе: 15+20=35 очков (сейчас %d)" % _main._style.score)
 
 
 func _test_promotion() -> void:
@@ -184,7 +184,7 @@ func _test_promotion() -> void:
 	_check(_main._turn_label.text == "Ход чёрных — шах!", "подпись: шах чёрным")
 	_check(_main._status_markers.get_child_count() == 1, "подсветка короля под шахом")
 	_check(not _main._game_over, "игра продолжается")
-	_check(_main._style.score == 85, "превращение с шахом: 60+25=85 очков (сейчас %d)" % _main._style.score)
+	_check(_main._style.score == 75, "превращение с шахом: 60+15=75 очков (сейчас %d)" % _main._style.score)
 
 
 func _test_checkmate() -> void:

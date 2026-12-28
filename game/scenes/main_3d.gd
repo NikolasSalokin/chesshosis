@@ -5,6 +5,8 @@ extends Node3D
 const Logic := preload("res://scripts/chess_logic_3d.gd")
 const Bot := preload("res://scripts/chess_bot_3d.gd")
 const HistoryPanel := preload("res://scripts/history_panel.gd")
+const GameAnalysis := preload("res://scripts/game_analysis_3d.gd")
+const StyleMeter := preload("res://scripts/style_meter.gd")
 
 const WHITE_DIR := "res://assets/models/white/"
 const BLACK_DIR := "res://assets/models/black/"
@@ -14,6 +16,11 @@ const LAYER_SHADER := "res://shaders/layer_board.gdshader"
 const MOVE_TIME := 0.25
 const BOT_MOVE_TIME := 0.7  # ход бота анимируем медленнее, чтобы был сопоставим с ходом игрока
 const PROMOTION_NAMES := {"queen": "Ферзь", "rook": "Ладья", "bishop": "Слон", "knight": "Конь"}
+
+const STYLE_POPUP_HOLD := 3.0    # сколько секунд висит комментарий хода
+const STYLE_POPUP_FADE := 0.45
+const POPUP_DIR := "res://assets/popups/"
+const STYLE_POPUP_IMAGE_SIZE := Vector2(440.0, 110.0)
 
 const LAYER_H := 0.05       # расстояние между слоями = высоте фигуры (50 мм)
 const PLATE_T := 0.004      # высота плоскости нижнего слоя
@@ -59,6 +66,15 @@ var _history_panel: HistoryPanel
 var _result_layer: CanvasLayer
 var _promotion_layer: CanvasLayer
 
+var _style: StyleMeter
+var _style_snapshots: Array = []
+var _style_layer: CanvasLayer
+var _style_popup: VBoxContainer
+var _style_popup_tween: Tween
+var _style_popup_textures: Dictionary = {}   # event id -> Texture2D (кэш/подмена)
+var _style_label: Label
+var _last_analysis: Dictionary = {}
+
 var _yaw := 0.0
 var _pitch := CAM_DEFAULT_PITCH
 var _cam_dist := CAM_DEFAULT_DIST
@@ -86,6 +102,7 @@ var _mat_layer_move: StandardMaterial3D
 
 func _ready() -> void:
 	_logic = Logic.new()
+	_style = StyleMeter.new()
 	_init_player_color()
 	_apply_starter_deck()
 	_place_layers()
@@ -93,6 +110,7 @@ func _ready() -> void:
 	_place_candles()
 	_init_markers()
 	_build_hud()
+	_build_style_layer()
 	_update_camera()
 	$MenuLayer/MenuButton.pressed.connect(_on_menu_pressed)
 	if GameState.mode == "bot":
@@ -594,6 +612,16 @@ func _build_hud() -> void:
 	_hover_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_label.visible = false
 	layer.add_child(_hover_label)
+	_style_label = Label.new()
+	_style_label.add_theme_font_size_override("font_size", 18)
+	_style_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+	_style_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	_style_label.add_theme_constant_override("outline_size", 6)
+	layer.add_child(_style_label)
+	_style_label.offset_left = 128.0
+	_style_label.offset_right = 560.0
+	_style_label.offset_top = 14.0
+	_style_label.offset_bottom = 46.0
 	# Панель истории ходов отключена: пока не доработана.
 	# Отмена хода доступна в меню паузы («Отменить ход»).
 	# if GameState.mode != "online":
@@ -609,6 +637,7 @@ func _build_hud() -> void:
 	# 	_history_panel.offset_top = -130.0
 	# 	_history_panel.offset_bottom = -12.0
 	_update_hint()
+	_update_style_hud()
 
 
 func _on_history_changed() -> void:
@@ -632,6 +661,8 @@ func _on_undo_requested() -> void:
 		_result_layer.queue_free()
 		_result_layer = null
 		_game_over = false
+	_last_analysis = {}
+	_style_sync_history()
 	_rebuild_pieces()
 	_refresh_last_move_marker()
 	_update_status()
@@ -1145,6 +1176,11 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 		_busy = false
 		return
 	_logic.reset_redo()
+	var style_events: Array = []
+	if _style_collects(color):
+		var rec: Dictionary = _logic.history.back()
+		var is_mate: bool = _logic.last_result == Logic.RESULT_CHECKMATE
+		style_events = StyleMeter.events_for_move(rec, _logic, color, is_mate)
 	if send and GameState.mode == "online":
 		Net.send_move(move["from"], move["to"], move["promotion"])
 
@@ -1186,6 +1222,7 @@ func _do_move(move: Dictionary, dur: float = MOVE_TIME, send: bool = true) -> vo
 		pt.tween_property(fresh, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	_busy = false
+	_style_on_move(color, style_events)
 	_check_game_end()
 	_update_status()
 	_auto_rotate_camera()
@@ -1271,6 +1308,10 @@ func _on_sync_received(fen: String) -> void:
 		return
 	_logic.load_fen(fen)
 	_game_over = false
+	_style_snapshots.clear()
+	_style.reset()
+	_hide_style_popup()
+	_update_style_hud()
 	_rebuild_pieces()
 	_update_status()
 
@@ -1342,6 +1383,7 @@ func _check_game_end() -> void:
 	if _logic.last_result == Logic.RESULT_PLAYING:
 		return
 	_game_over = true
+	_last_analysis = GameAnalysis.analyze(_logic, _player_color)
 	_build_result(_logic.last_result)
 
 
@@ -1382,10 +1424,83 @@ func _build_result(result: int) -> void:
 		sub.text = "Ничья"
 	vbox.add_child(title)
 	vbox.add_child(sub)
+	_add_analysis_block(vbox)
 	if not _logic.history.is_empty():
 		vbox.add_child(_pause_button("Отменить ход", _undo_last_move))
 	vbox.add_child(_pause_button("Начать заново", _restart))
 	vbox.add_child(_pause_button("В лобби", _to_menu))
+
+
+## Блок «Хранитель разбирает партию»: точность, лучший/худший ходы, стиль.
+func _add_analysis_block(vbox: VBoxContainer) -> void:
+	var a: Dictionary = _last_analysis
+	if a.is_empty():
+		return
+	var heading := Label.new()
+	heading.text = "Хранитель разбирает партию"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 21)
+	heading.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+	vbox.add_child(heading)
+	var acc_line := _analysis_line("Точность: белые %s%% · чёрные %s%%" % [
+		_fmt_accuracy(a["white"]["accuracy"]),
+		_fmt_accuracy(a["black"]["accuracy"]),
+	])
+	vbox.add_child(acc_line)
+	var player: Dictionary = a.get("player", {})
+	if not player.is_empty():
+		var best: Dictionary = player.get("best", {})
+		var worst: Dictionary = player.get("worst", {})
+		if not best.is_empty():
+			vbox.add_child(_analysis_line("Лучший ход: %s — %s" % [
+				GameAnalysis.format_move(best), str(best["quality_label"]),
+			]))
+		if not worst.is_empty():
+			vbox.add_child(_analysis_line("Худший ход: %s — %s" % [
+				GameAnalysis.format_move(worst), str(worst["quality_label"]),
+			]))
+		var counts: Dictionary = player.get("counts", {})
+		var parts: Array = []
+		if int(counts.get("brilliant", 0)) > 0:
+			parts.append("блестящих: %d" % int(counts["brilliant"]))
+		if int(counts.get("inaccuracy", 0)) > 0:
+			parts.append("неточностей: %d" % int(counts["inaccuracy"]))
+		if int(counts.get("mistake", 0)) > 0:
+			parts.append("ошибок: %d" % int(counts["mistake"]))
+		if int(counts.get("blunder", 0)) > 0:
+			parts.append("зевков: %d" % int(counts["blunder"]))
+		if not parts.is_empty():
+			vbox.add_child(_analysis_line("Ваши ходы: " + ", ".join(parts)))
+	if _style != null:
+		var style_text := "Стиль: ранг %s «%s» · %d очков" % [
+			_style.rank_id(), _style.rank_title(), _style.score,
+		]
+		if _style.best_combo >= 2:
+			style_text += " · лучшая серия ×%d" % _style.best_combo
+		var style_line := _analysis_line(style_text)
+		style_line.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+		vbox.add_child(style_line)
+	var verdict := Label.new()
+	verdict.text = str(a.get("verdict", ""))
+	verdict.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	verdict.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	verdict.custom_minimum_size = Vector2(520.0, 0.0)
+	verdict.add_theme_font_size_override("font_size", 16)
+	verdict.add_theme_color_override("font_color", Color(0.82, 0.86, 0.95))
+	vbox.add_child(verdict)
+
+
+func _analysis_line(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", Color(0.94, 0.94, 0.98))
+	return l
+
+
+func _fmt_accuracy(value) -> String:
+	return str(int(round(float(value))))
 
 
 func _undo_last_move() -> void:
@@ -1448,5 +1563,212 @@ func _choose_promotion(move: Dictionary) -> void:
 	_do_move(move)
 
 
-# ---------------------------------------------------------------- неподдерживаемые режимы
+# ---------------------------------------------------------------- шкала стиля
+
+
+func _build_style_layer() -> void:
+	_style_layer = CanvasLayer.new()
+	_style_layer.layer = 12
+	add_child(_style_layer)
+	_style_popup = VBoxContainer.new()
+	_style_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_popup.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_style_popup.add_theme_constant_override("separation", 0)
+	_style_popup.anchor_left = 0.5
+	_style_popup.anchor_right = 0.5
+	_style_popup.offset_left = -390.0
+	_style_popup.offset_right = 390.0
+	_style_popup.offset_top = 54.0
+	_style_popup.offset_bottom = 430.0
+	_style_popup.modulate.a = 0.0
+	_style_layer.add_child(_style_popup)
+
+
+func _style_popup_panel_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.045, 0.085, 0.84)
+	sb.border_color = Color(1.0, 0.78, 0.30, 0.9)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(18)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 10.0
+	sb.shadow_offset = Vector2(0.0, 4.0)
+	sb.content_margin_left = 28.0
+	sb.content_margin_right = 28.0
+	sb.content_margin_top = 14.0
+	sb.content_margin_bottom = 16.0
+	return sb
+
+
+func _popup_label(text: String, font_size: int, color: Color, outline: Color, outline_size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(540.0, 0.0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", outline)
+	l.add_theme_constant_override("outline_size", outline_size)
+	return l
+
+
+## Текстура для всплывашки: res://assets/popups/<id>.png, <id>_2.png ... <id>_4.png.
+## Если файлов нет — возвращает null, и всплывашка остаётся текстовой.
+func _popup_texture(event_id: String) -> Texture2D:
+	if _style_popup_textures.has(event_id):
+		return _style_popup_textures[event_id] as Texture2D
+	var found: Array[String] = []
+	var base := POPUP_DIR + event_id + ".png"
+	if ResourceLoader.exists(base):
+		found.append(base)
+	for i in range(2, 5):
+		var p: String = POPUP_DIR + "%s_%d.png" % [event_id, i]
+		if ResourceLoader.exists(p):
+			found.append(p)
+	var tex: Texture2D = null
+	if not found.is_empty():
+		tex = load(found[randi() % found.size()]) as Texture2D
+	_style_popup_textures[event_id] = tex
+	return tex
+
+
+## Самая весомая картинка среди событий хода (мат важнее шаха и т.п.).
+func _pick_popup_image(events: Array) -> Texture2D:
+	var best_points := -1
+	var best_tex: Texture2D = null
+	for e in events:
+		var tex := _popup_texture(str(e.get("id", "")))
+		if tex == null:
+			continue
+		var pts := int(e.get("points", 0))
+		if best_tex == null or pts > best_points:
+			best_points = pts
+			best_tex = tex
+	return best_tex
+
+
+## Учитывать ли ход этого цвета в шкале стиля игрока.
+func _style_collects(color: int) -> bool:
+	if GameState.mode == "bot":
+		return color == _player_color
+	if GameState.mode == "online":
+		return color == _my_color
+	return true
+
+
+## Зарегистрировать ход на шкале стиля и запомнить снимок для отката.
+func _style_on_move(color: int, events: Array) -> void:
+	if _style == null:
+		return
+	if _style_collects(color):
+		var res: Dictionary = _style.register(events)
+		_style_snapshots.append({"history": _logic.history.size(), "meter": _style.snapshot()})
+		_update_style_hud()
+		if not events.is_empty():
+			_show_style_popup(events, res)
+	else:
+		_style_snapshots.append({"history": _logic.history.size(), "meter": _style.snapshot()})
+
+
+## Привести шкалу стиля в соответствие с текущей длиной истории (откат хода).
+func _style_sync_history() -> void:
+	if _style == null:
+		return
+	var n: int = _logic.history.size()
+	while not _style_snapshots.is_empty() and int(_style_snapshots.back().get("history", 0)) > n:
+		_style_snapshots.pop_back()
+	if _style_snapshots.is_empty():
+		_style.reset()
+	else:
+		_style.restore(_style_snapshots.back()["meter"])
+	_hide_style_popup()
+	_update_style_hud()
+
+
+func _update_style_hud() -> void:
+	if _style_label == null or _style == null:
+		return
+	var text := "Стиль: %s — %s · %d очков" % [_style.rank_id(), _style.rank_title(), _style.score]
+	if _style.combo >= 2:
+		text += " · серия ×%d" % _style.combo
+	_style_label.text = text
+
+
+func _hide_style_popup() -> void:
+	if _style_popup_tween != null and _style_popup_tween.is_valid():
+		_style_popup_tween.kill()
+	_style_popup_tween = null
+	if _style_popup != null:
+		_style_popup.modulate.a = 0.0
+		_clear_children(_style_popup)
+
+
+func _show_style_popup(events: Array, res: Dictionary) -> void:
+	if _style_popup == null:
+		return
+	_clear_children(_style_popup)
+
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", _style_popup_panel_style())
+	_style_popup.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 5)
+	panel.add_child(box)
+
+	var tex := _pick_popup_image(events)
+	if tex != null:
+		var img := TextureRect.new()
+		img.texture = tex
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		img.custom_minimum_size = STYLE_POPUP_IMAGE_SIZE
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		img.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(img)
+
+	var title_text := "СЛАВА!"
+	if int(res.get("combo", 1)) >= 2:
+		title_text = "СЛАВА! ×%d" % int(res["combo"])
+	box.add_child(_popup_label(title_text, 36, Color(1.0, 0.85, 0.30), Color(0.35, 0.05, 0.05, 0.95), 10))
+
+	var names: Array = []
+	var phrases: Array = []
+	for e in events:
+		var label := str(e.get("label", ""))
+		names.append(label)
+		var phrase := str(e.get("phrase", ""))
+		if phrase != "" and phrase != label:
+			phrases.append(phrase)
+	box.add_child(_popup_label(" · ".join(names), 23, Color(1.0, 0.95, 0.82), Color(0, 0, 0, 0.85), 6))
+	if not phrases.is_empty():
+		box.add_child(_popup_label(" ".join(phrases), 18, Color(0.93, 0.86, 1.0), Color(0, 0, 0, 0.85), 5))
+
+	var pts_text := "+%d очков крутизны" % int(res.get("points", 0))
+	if int(res.get("combo", 1)) >= 2:
+		pts_text += " · серия ×%d" % int(res["combo"])
+	box.add_child(_popup_label(pts_text, 20, Color(0.72, 0.95, 1.0), Color(0, 0, 0, 0.85), 5))
+
+	if bool(res.get("rank_up", false)):
+		var rank_text := "РАНГ %s — %s!" % [str(res.get("rank", "")), str(res.get("rank_title", ""))]
+		box.add_child(_popup_label(rank_text, 21, Color(1.0, 0.55, 0.35), Color(0, 0, 0, 0.85), 6))
+
+	if _style_popup_tween != null and _style_popup_tween.is_valid():
+		_style_popup_tween.kill()
+	_style_popup.modulate.a = 0.0
+	_style_popup.scale = Vector2(0.82, 0.82)
+	_style_popup.pivot_offset = Vector2(390.0, 110.0)
+	_style_popup_tween = create_tween()
+	_style_popup_tween.set_parallel(true)
+	_style_popup_tween.tween_property(_style_popup, "modulate:a", 1.0, 0.12)
+	_style_popup_tween.tween_property(_style_popup, "scale", Vector2.ONE, 0.22) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_style_popup_tween.set_parallel(false)
+	_style_popup_tween.tween_interval(STYLE_POPUP_HOLD)
+	_style_popup_tween.tween_property(_style_popup, "modulate:a", 0.0, STYLE_POPUP_FADE)
 
