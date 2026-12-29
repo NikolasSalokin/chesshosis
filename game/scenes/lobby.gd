@@ -966,7 +966,11 @@ func _on_guide_classic_pressed() -> void:
 func _on_guide_modifiers_pressed() -> void:
 	if not GameState.has_special_modes_unlocked():
 		return
-	_guide_body.text = "Режим «Модификаторы» в разработке."
+	_close_guide()
+	GameState.mode = "bot"
+	GameState.variant = "classic"
+	GameState.bot_difficulty = "medium"
+	Transitions.goto_scene("res://scenes/main_cards.tscn")
 
 
 func _on_guide_events_pressed() -> void:

@@ -431,14 +431,22 @@ func _init() -> void:
 		lobby.call("_on_guide_modifiers_pressed")
 		_check(lobby.get("_guide_open") == true and gbody.text == locked_text,
 			"заблокированная кнопка не запускает режим")
-		# После разблокировки кнопки активны, но показывают «в разработке».
+		# После разблокировки кнопки активны; модификаторы запускают карты,
+		# случайные события пока в разработке.
 		gs.set("special_modes_unlocked", true)
 		lobby.call("_guide_set_view")
 		_check(not btn_mods.disabled and not btn_events.disabled,
 			"после разблокировки кнопки особых режимов активны")
+		gs.set("mode", "")
+		gs.set("variant", "")
+		gs.set("bot_difficulty", "")
 		lobby.call("_on_guide_modifiers_pressed")
-		_check(lobby.get("_guide_open") == true and gbody.text.contains("разработке"),
-			"модификаторы сообщают, что режим в разработке")
+		_check(lobby.get("_guide_open") == false, "после запуска модификаторов диалог закрыт")
+		_check(gs.get("mode") == "bot" and gs.get("variant") == "classic",
+			"модификаторы запускают режим бота classic")
+		_check(gs.get("bot_difficulty") == "medium",
+			"модификаторы выставляют сложность medium")
+		lobby.call("_open_guide")
 		lobby.call("_guide_set_view")
 		lobby.call("_on_guide_events_pressed")
 		_check(lobby.get("_guide_open") == true and gbody.text.contains("разработке"),

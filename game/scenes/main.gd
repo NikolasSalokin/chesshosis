@@ -76,8 +76,12 @@ var _torch_lights: Array[OmniLight3D] = []
 var _torch_flames: Array[Node3D] = []
 
 
+func _make_logic() -> RefCounted:
+	return Logic.new()
+
+
 func _ready() -> void:
-	_logic = Logic.new()
+	_logic = _make_logic()
 	_style = StyleMeter.new()
 	_init_player_color()
 	_apply_starter_deck()
