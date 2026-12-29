@@ -52,6 +52,11 @@ func _apply_starter_deck() -> void:
 
 
 func _ready() -> void:
+	# Сцену можно запустить напрямую (F6/из консоли): это всегда партия с ботом.
+	if GameState.mode != "bot":
+		GameState.mode = "bot"
+		GameState.variant = "classic"
+		GameState.bot_difficulty = "medium"
 	super._ready()
 	_rng.randomize()
 	_deck = CardLib.make_deck()
