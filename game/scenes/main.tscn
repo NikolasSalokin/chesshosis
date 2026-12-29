@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1"]
 
@@ -24,13 +24,8 @@ fog_aerial_perspective = 0.4
 
 [sub_resource type="CameraAttributesPractical" id="cam_attr"]
 
-[sub_resource type="PlaneMesh" id="plane_mesh"]
-size = Vector2(6, 6)
-
-[sub_resource type="StandardMaterial3D" id="table_mat"]
-albedo_color = Color(0.13, 0.09, 0.07, 1)
-roughness = 0.85
-metallic = 0.0
+[sub_resource type="BoxMesh" id="table_mesh"]
+size = Vector3(0.7, 0.04, 0.43)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -61,14 +56,13 @@ attributes = SubResource("cam_attr")
 
 [node name="OverheadLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 2, 0)
-light_color = Color(0.95, 0.93, 0.9, 1)
-light_energy = 0.55
+light_color = Color(0.82, 0.87, 1, 1)
+light_energy = 0.38
 shadow_enabled = true
 shadow_bias = 0.08
 
 
 
 [node name="Table" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.004, 0)
-mesh = SubResource("plane_mesh")
-material_override = SubResource("table_mat")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.024, 0)
+mesh = SubResource("table_mesh")

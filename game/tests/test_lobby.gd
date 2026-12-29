@@ -403,9 +403,15 @@ func _init() -> void:
 		lobby.call("_check_teleport")
 		_check(lobby.get("_portal_at") == 0, "портал под пешкой найден")
 		lobby.call("_check_guide")
-		_check(lobby.get("_guide_open") == true, "на 2D-портале открывается диалог хранителя")
+		_check(lobby.get("_guide_open") == false, "на 2D-портале диалог сам не открывается")
+		var prompt: Label = lobby.get("_interact_prompt")
+		_check(prompt != null and prompt.visible and prompt.text.contains("хранителем"),
+			"подсказка: пробел — поговорить с хранителем")
 		var gdialog: Control = lobby.get("_guide_dialog")
-		_check(gdialog != null and gdialog.visible, "диалог хранителя виден")
+		_check(gdialog != null and not gdialog.visible, "диалог хранителя скрыт до пробела")
+		lobby.call("_open_guide")
+		_check(lobby.get("_guide_open") == true and gdialog.visible,
+			"диалог хранителя открывается по пробелу")
 		var gbody: Label = lobby.get("_guide_body")
 		var btn_classic: Button = lobby.get("_guide_btn_classic")
 		var btn_mods: Button = lobby.get("_guide_btn_modifiers")

@@ -976,10 +976,9 @@ func _on_guide_events_pressed() -> void:
 
 
 func _check_guide() -> void:
+	# На 2D-портале диалог сам не открывается: сначала пробел («поговорить
+	# с хранителем»), и уже в диалоге выбирается режим.
 	_guide_at = _cell == GUIDE_CELL or _portal_at == 0
-	if _portal_at == 0 and not _guide_open and not _teleporting:
-		_open_guide()
-		return
 	if not _guide_at and _guide_open:
 		_close_guide()
 	_update_interact_prompt()

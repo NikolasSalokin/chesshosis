@@ -5,6 +5,7 @@ const Bot := preload("res://scripts/chess_bot.gd")
 const HistoryPanel := preload("res://scripts/history_panel.gd")
 const GameAnalysis := preload("res://scripts/game_analysis.gd")
 const StyleMeter := preload("res://scripts/style_meter.gd")
+const CastleRoom := preload("res://scripts/castle_room.gd")
 
 const BOARD_PATH := "res://assets/models/board/board.glb"
 const COORD_FONT := "res://assets/fonts/NotoSans-Bold.ttf"
@@ -71,6 +72,9 @@ var _last_analysis: Dictionary = {}
 const CAM_DIST := 0.55
 const CAM_TILT := PI / 6.0  # наклон 30° от вертикали
 
+var _torch_lights: Array[OmniLight3D] = []
+var _torch_flames: Array[Node3D] = []
+
 
 func _ready() -> void:
 	_logic = Logic.new()
@@ -80,6 +84,7 @@ func _ready() -> void:
 	_place_board()
 	_place_armies()
 	_place_candles()
+	_build_room()
 	_darken_board()
 	_init_markers()
 	_build_hud()
@@ -294,14 +299,14 @@ func _place_candles() -> void:
 	flame_mat.albedo_color = Color(1.0, 0.55, 0.15)
 	flame_mat.emission_enabled = true
 	flame_mat.emission = Color(1.0, 0.55, 0.15)
-	flame_mat.emission_energy_multiplier = 3.0
+	flame_mat.emission_energy_multiplier = 2.0
 	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flame_mat.alpha = 0.75
+	flame_mat.albedo_color = Color(1.0, 0.55, 0.15, 0.75)
 	var core_mat := StandardMaterial3D.new()
 	core_mat.albedo_color = Color(1.0, 0.85, 0.45)
 	core_mat.emission_enabled = true
 	core_mat.emission = Color(1.0, 0.85, 0.45)
-	core_mat.emission_energy_multiplier = 6.0
+	core_mat.emission_energy_multiplier = 4.0
 	for x in [-CANDLE_X, CANDLE_X]:
 		var root := Node3D.new()
 		root.position = Vector3(x, 0.0, 0.0)
@@ -394,19 +399,30 @@ func _place_candles() -> void:
 		var light := OmniLight3D.new()
 		light.position = Vector3(0, 0.172, 0)
 		light.light_color = Color(1.0, 0.72, 0.42)
-		light.light_energy = 0.8
-		light.omni_range = 1.3
+		light.light_energy = 0.62
+		light.omni_range = 1.15
 		root.add_child(light)
 		_candle_lights.append(light)
 		_candle_flames.append(flame)
+
+
+## Окружение 2D-сцены: деревянная столешница, каменный зал и стены замка.
+func _build_room() -> void:
+	var res: Dictionary = CastleRoom.build_2d(self, $Table as MeshInstance3D)
+	_torch_lights.assign(res["torch_lights"])
+	_torch_flames.assign(res["torch_flames"])
 
 
 func _process(delta: float) -> void:
 	_flicker_t += delta
 	for i in _candle_lights.size():
 		var w := sin(_flicker_t * 8.0 + i * 2.7) * 0.6 + sin(_flicker_t * 19.0 + i * 1.1) * 0.4
-		_candle_lights[i].light_energy = 0.8 + 0.18 * w
+		_candle_lights[i].light_energy = 0.62 + 0.14 * w
 		_candle_flames[i].scale = Vector3.ONE * (1.0 + 0.18 * w)
+	for i in _torch_lights.size():
+		var t := sin(_flicker_t * 6.3 + i * 2.1) * 0.55 + sin(_flicker_t * 15.7 + i * 1.7) * 0.45
+		_torch_lights[i].light_energy = 0.55 + 0.16 * t
+		_torch_flames[i].scale = Vector3.ONE * (1.0 + 0.14 * t)
 
 
 ## Пересобирает 3D-фигуры по текущему состоянию логики (загрузка позиции, моды).
