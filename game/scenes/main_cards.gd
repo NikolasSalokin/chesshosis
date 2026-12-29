@@ -476,20 +476,23 @@ func _attach_hp_widget(node: Node3D) -> void:
 		return
 	var bar := Node3D.new()
 	bar.name = "HPBar"
-	bar.position = Vector3(0.0, HP_BAR_Y, 0.0)
+	# Шкала лежит на доске перед фигурой (со стороны камеры игрока),
+	# чтобы её было видно всегда, а не только после урона.
+	var side := 1.0 if _player_color == Logic.WHITE else -1.0
+	bar.position = Vector3(0.0, 0.0012, side * 0.0165)
 	node.add_child(bar)
 
 	var bg := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.034, 0.007)
+	q.size = Vector2(0.038, 0.0065)
 	bg.mesh = q
+	bg.rotation.x = -PI / 2.0
 	var bm := StandardMaterial3D.new()
 	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.albedo_color = Color(0.04, 0.04, 0.05, 0.9)
+	bm.albedo_color = Color(0.04, 0.04, 0.05, 0.92)
 	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	bm.no_depth_test = true
-	bm.render_priority = 8
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.render_priority = 2
 	bg.material_override = bm
 	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.add_child(bg)
@@ -497,14 +500,15 @@ func _attach_hp_widget(node: Node3D) -> void:
 	var fill := MeshInstance3D.new()
 	fill.name = "Fill"
 	var fq := QuadMesh.new()
-	fq.size = Vector2(0.030, 0.004)
+	fq.size = Vector2(0.034, 0.0042)
 	fill.mesh = fq
+	fill.rotation.x = -PI / 2.0
+	fill.position = Vector3(0.0, 0.0003, 0.0)
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fm.albedo_color = Color(0.35, 0.9, 0.45)
-	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	fm.no_depth_test = true
-	fm.render_priority = 9
+	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fm.render_priority = 3
 	fill.material_override = fm
 	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.add_child(fill)
@@ -520,7 +524,7 @@ func _attach_hp_widget(node: Node3D) -> void:
 	lbl.outline_size = 10
 	lbl.modulate = Color(1.0, 1.0, 1.0)
 	lbl.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
-	lbl.position = Vector3(0.0, 0.011, 0.0)
+	lbl.position = Vector3(0.0, HP_BAR_Y, 0.0)
 	bar.add_child(lbl)
 
 
@@ -537,11 +541,15 @@ func _refresh_hp_widgets() -> void:
 			continue
 		var hp: float = float(p.get("hp", 100.0))
 		var effects: Dictionary = p.get("effects", {})
-		bar.visible = hp < 99.99 or not effects.is_empty()
+		bar.visible = true
+		var lbl0 = bar.get_node_or_null("HPLabel") as Label3D
+		if lbl0 != null:
+			lbl0.visible = hp < 99.99 or not effects.is_empty()
 		var frac: float = clampf(hp / float(LogicCards.MAX_HP), 0.02, 1.0)
 		var fill = bar.get_node_or_null("Fill") as MeshInstance3D
 		if fill != null:
 			fill.scale = Vector3(frac, 1.0, 1.0)
+			fill.visible = frac > 0.0
 			var fm = fill.material_override as StandardMaterial3D
 			if fm != null:
 				if frac > 0.5:
@@ -607,8 +615,8 @@ func _build_card_ui() -> void:
 	_card_hint.anchor_bottom = 1.0
 	_card_hint.offset_left = -420.0
 	_card_hint.offset_right = 420.0
-	_card_hint.offset_top = -196.0
-	_card_hint.offset_bottom = -168.0
+	_card_hint.offset_top = -112.0
+	_card_hint.offset_bottom = -88.0
 	_card_layer.add_child(_card_hint)
 
 	_hand_box = HBoxContainer.new()
@@ -620,8 +628,8 @@ func _build_card_ui() -> void:
 	_hand_box.anchor_bottom = 1.0
 	_hand_box.offset_left = -430.0
 	_hand_box.offset_right = 430.0
-	_hand_box.offset_top = -164.0
-	_hand_box.offset_bottom = -14.0
+	_hand_box.offset_top = -86.0
+	_hand_box.offset_bottom = -8.0
 	_card_layer.add_child(_hand_box)
 
 	_end_turn_btn = Button.new()
@@ -655,10 +663,10 @@ func _card_style(idx: int, kind: String, affordable: bool) -> StyleBoxFlat:
 		sb.border_color = Color(1.0, 0.86, 0.35)
 	else:
 		sb.border_color = Color(base.r + 0.25, base.g + 0.25, base.b + 0.25, 0.9)
-	sb.content_margin_left = 10.0
-	sb.content_margin_right = 10.0
-	sb.content_margin_top = 8.0
-	sb.content_margin_bottom = 8.0
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 5.0
+	sb.content_margin_bottom = 5.0
 	return sb
 
 
@@ -676,21 +684,21 @@ func _update_card_ui() -> void:
 		var cost: int = int(info["cost"])
 		var affordable: bool = _turn_active and cost <= _energy and not _game_over
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(160, 140)
+		panel.custom_minimum_size = Vector2(160, 68)
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		panel.add_theme_stylebox_override("panel", _card_style(i, str(info["kind"]), affordable))
 		panel.gui_input.connect(_on_card_gui_input.bind(i))
 		_hand_box.add_child(panel)
 		var vb := VBoxContainer.new()
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_theme_constant_override("separation", 4)
+		vb.add_theme_constant_override("separation", 2)
 		panel.add_child(vb)
 		var name_lbl := Label.new()
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_lbl.text = "%d · %s" % [cost, str(info["name"])]
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_font_size_override("font_size", 13)
 		name_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85) if affordable else Color(0.7, 0.7, 0.72))
 		vb.add_child(name_lbl)
 		var desc_lbl := Label.new()
@@ -698,7 +706,7 @@ func _update_card_ui() -> void:
 		desc_lbl.text = str(info["desc"])
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_font_size_override("font_size", 9)
 		desc_lbl.add_theme_color_override("font_color", Color(0.88, 0.9, 0.96) if affordable else Color(0.62, 0.64, 0.7))
 		vb.add_child(desc_lbl)
 	if _energy_label != null:
