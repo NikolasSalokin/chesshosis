@@ -117,23 +117,18 @@ const CITY_BUILDINGS := [
 	[2, 37, 4, 4, 3.0], [8, 37, 3, 4, 3.4], [14, 38, 5, 4, 3.8], [21, 37, 4, 3, 2.9],
 	[27, 38, 5, 4, 3.5], [38, 37, 4, 4, 3.2], [43, 38, 3, 3, 2.7],
 ]
-## NPC-фигуры на улицах: тип, цвет, путь, скорость, высота прыжка, период.
+## NPC-фигуры на улицах: тип, цвет, скорость (клеток/с), высота прыжка на клетку, рост.
 const CITY_NPC_SPECS := [
-	{"type": "knight", "color": "white", "pts": [Vector3(-12, 0, -8), Vector3(12, 0, -8)],
-		"pingpong": true, "speed": 1.8, "hop": 0.42, "period": 0.5, "height": 0.62},
-	{"type": "knight", "color": "black", "pts": [Vector3(12, 0, 10), Vector3(-12, 0, 10)],
-		"pingpong": true, "speed": 1.6, "hop": 0.42, "period": 0.55, "height": 0.62},
-	{"type": "pawn", "color": "white",
-		"pts": [Vector3(-12, 0, -8), Vector3(12, 0, -8), Vector3(12, 0, 10), Vector3(-12, 0, 10)],
-		"pingpong": false, "speed": 1.2, "hop": 0.14, "period": 0.3, "height": 0.5},
-	{"type": "pawn", "color": "black",
-		"pts": [Vector3(12, 0, 10), Vector3(-12, 0, 10), Vector3(-12, 0, -8), Vector3(12, 0, -8)],
-		"pingpong": false, "speed": 1.0, "hop": 0.14, "period": 0.34, "height": 0.5},
-	{"type": "bishop", "color": "white", "pts": [Vector3(-12, 0, 10), Vector3(-12, 0, -8)],
-		"pingpong": true, "speed": 1.3, "hop": 0.24, "period": 0.4, "height": 0.58},
-	{"type": "rook", "color": "black", "pts": [Vector3(12, 0, -8), Vector3(12, 0, 10)],
-		"pingpong": true, "speed": 1.1, "hop": 0.10, "period": 0.28, "height": 0.56},
+	{"type": "knight", "color": "white", "speed": 1.7, "hop": 0.42, "height": 0.62},
+	{"type": "knight", "color": "black", "speed": 1.5, "hop": 0.42, "height": 0.62},
+	{"type": "pawn", "color": "white", "speed": 1.1, "hop": 0.14, "height": 0.5},
+	{"type": "pawn", "color": "black", "speed": 0.9, "hop": 0.14, "height": 0.5},
+	{"type": "bishop", "color": "white", "speed": 1.25, "hop": 0.24, "height": 0.58},
+	{"type": "rook", "color": "black", "speed": 1.0, "hop": 0.10, "height": 0.56},
 ]
+## Клетки улиц (по 2 в ширину): по ним NPC выбирают старт.
+const CITY_STREET_ROWS := [15, 16, 33, 34]
+const CITY_STREET_COLS := [11, 12, 35, 36]
 ## Плитка наклейки в меню: квадратный блок с картинкой.
 const STICKER_TILE_SIZE := 80.0
 const STICKER_ROTATE_STEP := 15.0
@@ -266,6 +261,9 @@ var _preview_dragging := false
 ## Город: NPC-фигуры и клетки, занятые домами.
 var _npcs: Array = []
 var _city_blocked: Array[Vector2i] = []
+## Клетки-препятствия для маршрутов NPC (дома + лавка/гардероб/порталы).
+var _city_solid: Dictionary = {}
+var _city_rng := RandomNumberGenerator.new()
 
 var _hover_following := false
 var _hover_origin: Dictionary = {}
@@ -2297,13 +2295,96 @@ func _build_portal_guide() -> void:
 # ---------------------------------------------------------------------- город
 
 func _build_city() -> void:
+	_city_rng.randomize()
 	var city := Node3D.new()
 	city.name = "City"
 	add_child(city)
 	_build_streets(city)
 	_build_buildings(city)
 	_build_street_lamps(city)
+	_build_city_walk_grid()
 	_build_city_npcs(city)
+
+
+## Запоминает клетки, по которым NPC ходить нельзя: дома и интерактивные
+## объекты площади (лавка, гардероб, порталы, хранитель).
+func _build_city_walk_grid() -> void:
+	_city_solid.clear()
+	for c in _city_blocked:
+		_city_solid[c] = true
+	for c in SHOP_BLOCKED_CELLS:
+		_city_solid[c] = true
+	for c in WARDROBE_BLOCKED_CELLS:
+		_city_solid[c] = true
+	_city_solid[SHOP_PAD_CELL] = true
+	_city_solid[WARDROBE_CELL] = true
+	_city_solid[GUIDE_CELL] = true
+	for m in _teleport_markers:
+		_city_solid[m["cell"]] = true
+
+
+func _city_walkable(c: Vector2i) -> bool:
+	return c.x >= 0 and c.x < COLS and c.y >= 0 and c.y < ROWS and not _city_solid.has(c)
+
+
+## Поиск пути по клеткам (BFS, 4 направления) в обход препятствий.
+## Возвращает массив клеток от from до to включительно; пустой — пути нет.
+func _city_find_path(from: Vector2i, to: Vector2i) -> Array:
+	if not _city_walkable(from) or not _city_walkable(to):
+		return []
+	if from == to:
+		return [from]
+	var prev := {from: from}
+	var queue: Array = [from]
+	var head := 0
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		for d in dirs:
+			var nxt: Vector2i = cur + d
+			if not _city_walkable(nxt) or prev.has(nxt):
+				continue
+			prev[nxt] = cur
+			if nxt == to:
+				var path: Array = [to]
+				var walk: Vector2i = to
+				while walk != from:
+					walk = prev[walk]
+					path.push_front(walk)
+				return path
+			queue.append(nxt)
+	return []
+
+
+## Случайная цель на карте, до которой есть путь; маршрут каждый раз новый.
+func _city_assign_route(n: Dictionary) -> void:
+	var start_cell: Vector2i = n["cell"]
+	var prev_target: Vector2i = n.get("target", Vector2i(-1, -1))
+	for _attempt in 80:
+		var target := Vector2i(
+			_city_rng.randi_range(0, COLS - 1),
+			_city_rng.randi_range(0, ROWS - 1))
+		if target == start_cell or target == prev_target or not _city_walkable(target):
+			continue
+		var path: Array = _city_find_path(start_cell, target)
+		if path.size() > 1:
+			n["path"] = path
+			n["path_idx"] = 1
+			n["step_t"] = 0.0
+			n["target"] = target
+			return
+	# Запасной вариант: шаг в случайную свободную соседнюю клетку.
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	dirs.shuffle()
+	for d in dirs:
+		var step: Vector2i = start_cell + d
+		if _city_walkable(step):
+			n["path"] = [start_cell, step]
+			n["path_idx"] = 1
+			n["step_t"] = 0.0
+			n["target"] = step
+			return
 
 
 func _street_slab(city: Node3D, top: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
@@ -2460,12 +2541,25 @@ func _npc_model_path(piece_type: String, color_name: String) -> String:
 	return "res://assets/models/%s/%s_%s.glb" % [color_name, piece_type, color_name]
 
 
+func _city_random_street_cell() -> Vector2i:
+	for _i in 60:
+		var c: Vector2i
+		if _city_rng.randi_range(0, 1) == 0:
+			c = Vector2i(_city_rng.randi_range(0, COLS - 1),
+				CITY_STREET_ROWS[_city_rng.randi_range(0, CITY_STREET_ROWS.size() - 1)])
+		else:
+			c = Vector2i(CITY_STREET_COLS[_city_rng.randi_range(0, CITY_STREET_COLS.size() - 1)],
+				_city_rng.randi_range(0, ROWS - 1))
+		if _city_walkable(c):
+			return c
+	return Vector2i(23, 26)
+
+
 func _build_city_npcs(city: Node3D) -> void:
 	for spec in CITY_NPC_SPECS:
-		var pts: Array = spec["pts"]
-		var start: Vector3 = pts[0]
+		var start_cell := _city_random_street_cell()
 		var holder := Node3D.new()
-		holder.position = Vector3(start.x, 0.02, start.z)
+		holder.position = _cell_center(start_cell) + Vector3(0.0, 0.02, 0.0)
 		city.add_child(holder)
 		var model: Node3D = (load(_npc_model_path(spec["type"], spec["color"])) as PackedScene).instantiate()
 		holder.add_child(model)
@@ -2475,54 +2569,55 @@ func _build_city_npcs(city: Node3D) -> void:
 			model.scale = Vector3(s, s, s)
 			model.position = Vector3(
 				-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
-		_npcs.append({
-			"node": holder, "pts": pts, "idx": 1, "dir": 1,
-			"pingpong": spec["pingpong"], "speed": float(spec["speed"]),
-			"hop": float(spec["hop"]), "period": float(spec["period"]),
-			"phase": float(_npcs.size()) * 1.7,
-		})
+		var n := {
+			"node": holder, "cell": start_cell, "path": [start_cell], "path_idx": 1,
+			"step_t": 0.0, "speed": float(spec["speed"]), "hop": float(spec["hop"]),
+			"face_yaw": 0.0,
+		}
+		_city_assign_route(n)
+		_npcs.append(n)
 
 
+## NPC идут от клетки к клетке по случайному маршруту (BFS в обход домов),
+## на каждом шаге подпрыгивая; дойдя до цели, выбирают новый маршрут.
 func _update_city_npcs(delta: float) -> void:
 	for n in _npcs:
-		var pts: Array = n["pts"]
-		var idx: int = n["idx"]
-		var dir: int = n["dir"]
-		var node: Node3D = n["node"]
-		var pos := node.position
-		var remain: float = float(n["speed"]) * delta
-		var move_dir := Vector3.ZERO
+		var path: Array = n["path"]
+		var idx: int = n["path_idx"]
+		if idx >= path.size():
+			_city_assign_route(n)
+			path = n["path"]
+			idx = n["path_idx"]
+		if idx >= path.size():
+			continue
+		n["step_t"] = float(n["step_t"]) + delta * float(n["speed"])
 		var guard := 0
-		while remain > 0.0001 and guard < 8:
+		while float(n["step_t"]) >= 1.0 and guard < 8:
 			guard += 1
-			var target: Vector3 = pts[idx]
-			var d := Vector3(target.x - pos.x, 0.0, target.z - pos.z)
-			var dist := d.length()
-			if dist <= remain:
-				pos.x = target.x
-				pos.z = target.z
-				move_dir = d
-				remain -= dist
-				if bool(n["pingpong"]):
-					if idx + dir < 0 or idx + dir >= pts.size():
-						dir = -dir
-					idx += dir
-				else:
-					idx = (idx + 1) % pts.size()
-				n["idx"] = idx
-				n["dir"] = dir
-			else:
-				var stepv := d / dist
-				pos.x += stepv.x * remain
-				pos.z += stepv.z * remain
-				move_dir = stepv
-				remain = 0.0
-		if move_dir.length() > 0.001:
-			node.rotation.y = atan2(move_dir.x, move_dir.z)
-		var phase: float = float(n["phase"]) + delta * TAU / float(n["period"])
-		n["phase"] = phase
-		pos.y = 0.02 + absf(sin(phase)) * float(n["hop"])
+			n["step_t"] = float(n["step_t"]) - 1.0
+			n["cell"] = path[idx]
+			idx += 1
+			if idx >= path.size():
+				_city_assign_route(n)
+				path = n["path"]
+				idx = n["path_idx"]
+				n["step_t"] = 0.0
+				break
+			n["path_idx"] = idx
+		if idx >= path.size():
+			continue
+		var from_c: Vector2i = path[idx - 1]
+		var to_c: Vector2i = path[idx]
+		var t: float = clampf(float(n["step_t"]), 0.0, 1.0)
+		var from_p := _cell_center(from_c)
+		var to_p := _cell_center(to_c)
+		var pos := from_p.lerp(to_p, t)
+		pos.y = 0.02 + sin(t * PI) * float(n["hop"])
+		var node: Node3D = n["node"]
 		node.position = pos
+		var want_yaw: float = atan2(to_p.x - from_p.x, to_p.z - from_p.z)
+		n["face_yaw"] = lerp_angle(float(n["face_yaw"]), want_yaw, clampf(delta * 12.0, 0.0, 1.0))
+		node.rotation.y = float(n["face_yaw"])
 
 
 func _prepare_roof_materials(root: Node, meshes: Array, mats: Array) -> void:

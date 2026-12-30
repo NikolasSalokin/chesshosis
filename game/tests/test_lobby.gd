@@ -122,6 +122,39 @@ func _init() -> void:
 			if child is MultiMeshInstance3D:
 				cells += (child.multimesh as MultiMesh).instance_count
 		_check(cells == 48 * 48, "на доске 2304 клетки (есть %d)" % cells)
+	# Город: NPC ходят по клеткам случайными маршрутами в обход домов.
+	var city: Node = lobby.get_node_or_null("City")
+	_check(city != null, "город существует")
+	if city != null:
+		var npcs: Array = lobby.get("_npcs")
+		_check(npcs.size() == 6, "в городе 6 NPC-фигур (есть %d)" % npcs.size())
+		var bfs: Array = lobby.call("_city_find_path", Vector2i(23, 26), Vector2i(1, 1))
+		_check(bfs.size() > 2 and bfs[0] == Vector2i(23, 26)
+			and bfs[bfs.size() - 1] == Vector2i(1, 1),
+			"BFS находит путь по клеткам через карту")
+		var bfs_ok := true
+		for c in bfs:
+			if not bool(lobby.call("_city_walkable", c)):
+				bfs_ok = false
+		_check(bfs_ok, "маршрут BFS обходит дома и препятствия")
+		var route_changed := true
+		var steps_ok := true
+		for n in npcs:
+			var routes := {}
+			routes[str(n["path"])] = true
+			for _i in 600:
+				var before: Vector2i = n["cell"]
+				lobby.call("_update_city_npcs", 0.25)
+				var cc: Vector2i = n["cell"]
+				if cc != before and absi(cc.x - before.x) + absi(cc.y - before.y) != 1:
+					steps_ok = false
+				if not bool(lobby.call("_city_walkable", cc)):
+					steps_ok = false
+				routes[str(n["path"])] = true
+			if routes.size() < 2:
+				route_changed = false
+		_check(steps_ok, "NPC шагают только по одной клетке за шаг и не заходят в дома")
+		_check(route_changed, "у каждого NPC маршрут со временем меняется")
 	var markers: Node = lobby.get_node_or_null("TeleportMarkers")
 	_check(markers != null, "контейнер телепортов существует")
 	if markers != null:
