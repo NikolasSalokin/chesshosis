@@ -13,7 +13,9 @@ var _checks := 0
 func _init() -> void:
 	_test_logic()
 	_test_cards()
+	_test_defense()
 	await _test_scene()
+	await _test_scene_defense()
 	if _fail == 0:
 		print("OK: все %d проверок карт способностей прошли" % _checks)
 		quit(0)
@@ -163,6 +165,107 @@ func _test_cards() -> void:
 		"конь (35) снял 35 HP с соседней пешки")
 
 
+func _test_defense() -> void:
+	print("Защита")
+	# Щит поглощает урон, потом бьёт по HP.
+	var l = LogicCards.new()
+	l.add_shield(Vector2i(4, 1), 60.0)
+	var lost: float = l.damage(Vector2i(4, 1), 25.0)
+	_check(is_equal_approx(lost, 0.0), "щит съел 25 урона целиком")
+	_check(is_equal_approx(l.shield_of(Vector2i(4, 1)), 35.0), "щит уменьшился до 35")
+	_check(is_equal_approx(float(l.get_piece_at(Vector2i(4, 1))["hp"]), 100.0), "HP не пострадало")
+	lost = l.damage(Vector2i(4, 1), 50.0)
+	_check(is_equal_approx(lost, 15.0), "излишек 15 прошёл в HP")
+	_check(is_equal_approx(l.shield_of(Vector2i(4, 1)), 0.0), "щит кончился")
+	_check(is_equal_approx(float(l.get_piece_at(Vector2i(4, 1))["hp"]), 85.0), "HP стало 85")
+
+	# Карта «Щит» даёт щит с HP фигуры.
+	var l1 = LogicCards.new()
+	var rs: Dictionary = CardLib.play(l1, LogicCards.WHITE, "shield", Vector2i(4, 6))
+	_check(bool(rs["ok"]), "щит применяется на свою фигуру")
+	_check(is_equal_approx(l1.shield_of(Vector2i(4, 6)), 100.0), "щит = 100 HP у целой пешки")
+	_check(not CardLib.valid_target(l1, LogicCards.WHITE, "shield", Vector2i(4, 1)),
+		"щит нельзя наложить на врага")
+
+	# Экстренная рокировка меняет две свои фигуры и даёт по пол щита.
+	var l2 = LogicCards.new()
+	var rc: Dictionary = CardLib.play(l2, LogicCards.WHITE, "emergency_castling",
+		Vector2i(4, 6), Vector2i(0, 7))
+	_check(bool(rc["ok"]), "рокировка применяется на две свои фигуры")
+	var after_a = l2.get_piece_at(Vector2i(4, 6))
+	var after_b = l2.get_piece_at(Vector2i(0, 7))
+	_check(after_a != null and after_a["type"] == "rook", "на e2 встала ладья")
+	_check(after_b != null and after_b["type"] == "pawn", "на a1 встала пешка")
+	_check(is_equal_approx(l2.shield_of(Vector2i(4, 6)), 50.0), "ладья получила пол щита")
+	_check(is_equal_approx(l2.shield_of(Vector2i(0, 7)), 50.0), "пешка получила пол щита")
+	var bad: Dictionary = CardLib.play(l2, LogicCards.WHITE, "emergency_castling",
+		Vector2i(4, 6), Vector2i(4, 6))
+	_check(not bool(bad["ok"]), "рокировку нельзя на одну и ту же клетку")
+	bad = CardLib.play(l2, LogicCards.WHITE, "emergency_castling",
+		Vector2i(4, 6), Vector2i(4, 1))
+	_check(not bool(bad["ok"]), "рокировка не работает с вражеской фигурой")
+
+	# Шипы: урон по своей фигуре отражается в такую же фигуру врага.
+	var l3 = LogicCards.new()
+	var rt: Dictionary = CardLib.play(l3, LogicCards.WHITE, "thorns", Vector2i(4, 6))
+	_check(bool(rt["ok"]) and l3.effect_turns(Vector2i(4, 6), "thorns") == 3, "шипы на 3 хода")
+	var rl: Dictionary = CardLib.play(l3, LogicCards.BLACK, "lightning", Vector2i(3, 5))
+	_check(bool(rl["ok"]), "молния чёрных применяется")
+	_check(is_equal_approx(float(l3.get_piece_at(Vector2i(4, 6))["hp"]), 70.0), "шипастая пешка получила 30")
+	var enemy_pawn = l3.get_piece_at(Vector2i(4, 1))
+	_check(enemy_pawn != null and is_equal_approx(float(enemy_pawn["hp"]), 70.0),
+		"такая же вражеская пешка получила те же 30")
+	var saw_reflect := false
+	for ev in rl["events"]:
+		if bool(ev.get("thorns", false)) and ev["sq"] == Vector2i(4, 1):
+			saw_reflect = true
+	_check(saw_reflect, "событие отражения шипов есть")
+	l3.apply_turn_start(LogicCards.WHITE)
+	_check(l3.effect_turns(Vector2i(4, 6), "thorns") == 2, "шипы тикают: 3→2")
+	l3.apply_turn_start(LogicCards.WHITE)
+	l3.apply_turn_start(LogicCards.WHITE)
+	_check(l3.effect_turns(Vector2i(4, 6), "thorns") == 0, "через 3 хода шипы спадают")
+
+	# Толчок: двигает фигуру от своей и наносит 5 урона.
+	var l4 = LogicCards.new()
+	for row in 8:
+		for col in 8:
+			l4.board[row][col] = null
+	l4.place_piece(Vector2i(4, 7), "king", LogicCards.WHITE)
+	l4.place_piece(Vector2i(4, 0), "king", LogicCards.BLACK)
+	l4.place_piece(Vector2i(4, 6), "pawn", LogicCards.WHITE)
+	l4.place_piece(Vector2i(4, 4), "pawn", LogicCards.BLACK)
+	var rp: Dictionary = CardLib.play(l4, LogicCards.WHITE, "push", Vector2i(4, 4))
+	_check(bool(rp["ok"]), "толчок применяется")
+	var pushed = l4.get_piece_at(Vector2i(4, 2))
+	_check(pushed != null and pushed["color"] == LogicCards.BLACK, "вражеская пешка отлетела на 2 клетки")
+	_check(l4.get_piece_at(Vector2i(4, 4)) == null, "старая клетка освободилась")
+	_check(pushed != null and is_equal_approx(float(pushed["hp"]), 95.0), "толчок нанёс 5 урона")
+	var saw_knock := false
+	for ev in rp["events"]:
+		if ev.get("type", "") == "knock" and ev["to"] == Vector2i(4, 2):
+			saw_knock = true
+	_check(saw_knock, "событие сдвига есть")
+
+	# Дымовая бомба: область 4×4 скрыта от врага 3 хода.
+	var l5 = LogicCards.new()
+	_check(not CardLib.valid_target(l5, LogicCards.WHITE, "smoke_bomb", Vector2i(5, 5)),
+		"область 4×4 должна влезать в доску")
+	var rsm: Dictionary = CardLib.play(l5, LogicCards.WHITE, "smoke_bomb", Vector2i(2, 0))
+	_check(bool(rsm["ok"]) and l5.smoke_zones.size() == 1, "дым поставлен")
+	_check(l5.is_hidden_from(Vector2i(4, 1), LogicCards.BLACK), "враг не видит клетку в дыму")
+	_check(not l5.is_hidden_from(Vector2i(4, 1), LogicCards.WHITE), "свой видит свою дымовую завесу")
+	_check(not l5.is_hidden_from(Vector2i(4, 6), LogicCards.BLACK), "вне области всё видно")
+	_check(not CardLib.valid_target(l5, LogicCards.BLACK, "lightning", Vector2i(4, 1)),
+		"враг не может навести карту в скрытую область")
+	_check(CardLib.valid_target(l5, LogicCards.WHITE, "lightning", Vector2i(4, 1)),
+		"владелец дыма может целиться в свою область")
+	for i in 3:
+		l5.apply_turn_start(LogicCards.WHITE)
+	_check(l5.smoke_zones.is_empty(), "через 3 хода дым рассеивается")
+	_check(not l5.is_hidden_from(Vector2i(4, 1), LogicCards.BLACK), "после дыма клетка снова видна")
+
+
 func _test_scene() -> void:
 	print("Сцена карт")
 	await process_frame
@@ -217,3 +320,35 @@ func _test_scene() -> void:
 	_check(main._hand.size() == 5, "к началу нового хода снова 5 карт")
 	_check(main._energy == 3, "энергия восстановлена до 3")
 	_check(main._logic.history.size() >= 2, "бот сделал шахматный ход")
+
+
+func _test_scene_defense() -> void:
+	print("Сцена: защита")
+	var gs = root.get_node_or_null("GameState")
+	if gs != null:
+		gs.mode = "bot"
+		gs.variant = "classic"
+		gs.bot_difficulty = "medium"
+		gs.current_account_id = ""
+	var main = load("res://scenes/main_cards.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	main._bot = Bot.new(Bot.Difficulty.EASY)
+	main._hand = ["emergency_castling", "shield", "thorns", "push", "smoke_bomb"]
+	main._update_card_ui()
+	main._on_card_clicked(0)
+	_check(main._targeting_idx == 0, "рокировка выбрана")
+	main._on_square_clicked(Vector2i(4, 6))
+	_check(main._pending_first == Vector2i(4, 6), "первая фигура выбрана")
+	_check(main._targeting_idx == 0, "карта ещё в режиме выбора второй цели")
+	main._on_square_clicked(Vector2i(0, 7))
+	_check(main._targeting_idx == -1, "после второй цели выбор закончен")
+	_check(main._energy == 0, "рокировка стоила 3 энергии")
+	var on_e2 = main._logic.get_piece_at(Vector2i(4, 6))
+	_check(on_e2 != null and on_e2["type"] == "rook" and is_equal_approx(main._logic.shield_of(Vector2i(4, 6)), 50.0),
+		"в сцене фигуры поменялись местами и получили щит")
+	var node_e2 = main._piece_nodes.get(Vector2i(4, 6))
+	_check(node_e2 != null, "узел фигуры на новой клетке есть")
+	main.queue_free()
+	await process_frame
