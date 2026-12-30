@@ -156,13 +156,26 @@ func _init() -> void:
 		_check(steps_ok, "NPC шагают только по одной клетке за шаг и не заходят в дома")
 		_check(route_changed, "у каждого NPC маршрут со временем меняется")
 		var grounded := true
+		var jumps := true
+		var speeds := {}
 		for n in npcs:
-			if float(n["hop"]) > 0.0:
-				continue
-			lobby.call("_update_city_npcs", 0.0)
-			if (n["node"] as Node3D).position.y > 0.006:
+			speeds[float(n["speed"])] = true
+			if float(n["hop"]) <= 0.0:
+				jumps = false
+			n["step_t"] = 0.0
+		lobby.call("_update_city_npcs", 0.0)
+		for n in npcs:
+			if (n["node"] as Node3D).position.y > 0.01:
 				grounded = false
-		_check(grounded, "ходящие NPC стоят на доске, а не левитируют")
+		for n in npcs:
+			n["step_t"] = 0.5
+		lobby.call("_update_city_npcs", 0.0)
+		for n in npcs:
+			if (n["node"] as Node3D).position.y < 0.05:
+				jumps = false
+		_check(grounded, "в начале шага NPC стоят на доске, а не левитируют")
+		_check(jumps, "все уличные NPC прыгают на шаг (а не скользят)")
+		_check(speeds.size() >= 4, "у NPC разная скорость (вариантов: %d)" % speeds.size())
 		var lamps: Array = lobby.get("_lamp_lights")
 		_check(lamps.size() >= 16, "вдоль улиц расставлены фонари (есть %d)" % lamps.size())
 		var saved_dn: float = lobby.get("_day_night_t")
@@ -176,6 +189,50 @@ func _init() -> void:
 				lit += 1
 		_check(sun_night < sun_noon, "ночью солнце тусклее, чем днём (%.2f < %.2f)" % [sun_night, sun_noon])
 		_check(lit == lamps.size(), "ночью горят все фонари (%d из %d)" % [lit, lamps.size()])
+		# Замок: король на троне, стража у входа, вход открыт игроку.
+		var castle_root: Node = city.get_node_or_null("Castle")
+		_check(castle_root != null, "замок построен в городе")
+		_check(lobby.get("_castle_king") != null, "король сидит на троне в замке")
+		_check(city.get_node_or_null("CastleGuard1") != null \
+			and city.get_node_or_null("CastleGuard2") != null,
+			"у входа в замок стоит стража")
+		var cn: Array = lobby.get("_castle_npcs")
+		_check(cn.size() == 4, "в комнатах замка ходят 4 персонажа (есть %d)" % cn.size())
+		var blocked: Array = lobby.get("_city_blocked")
+		var walls_ok: bool = Vector2i(20, 11) in blocked and Vector2i(26, 11) in blocked
+		var path_ok := true
+		for c in [Vector2i(23, 15), Vector2i(23, 14), Vector2i(23, 13),
+				Vector2i(23, 12), Vector2i(23, 11), Vector2i(23, 10),
+				Vector2i(23, 9)]:
+			if not bool(lobby.call("_can_step_to", c)):
+				path_ok = false
+		var inside_wall_blocked: bool = not bool(lobby.call("_can_step_to", Vector2i(20, 11))) \
+			and not bool(lobby.call("_can_step_to", Vector2i(26, 11)))
+		_check(walls_ok and path_ok and inside_wall_blocked,
+			"в замок можно войти через ворота к трону, стены непроходимы")
+		var solid: Dictionary = lobby.get("_city_solid")
+		_check(solid.has(Vector2i(23, 11)), "уличные NPC не заходят внутрь замка")
+		var castle_ok := true
+		for n in cn:
+			var cells: Array = n["cells"]
+			var n_hop := false
+			for _i in 300:
+				lobby.call("_update_castle_npcs", 0.1)
+				if not (n["from"] in cells) or not (n["to"] in cells):
+					castle_ok = false
+				if (n["node"] as Node3D).position.y > 0.05:
+					n_hop = true
+			if not n_hop:
+				castle_ok = false
+		_check(castle_ok, "персонажи замка ходят и прыгают только по клеткам своих комнат")
+		var clights: Array = lobby.get("_castle_lights")
+		lobby.call("_apply_day_night", 0.5)
+		var castle_lit := 0
+		for l in clights:
+			if (l as OmniLight3D).light_energy > 0.5:
+				castle_lit += 1
+		_check(clights.size() >= 6 and castle_lit == clights.size(),
+			"ночью в замке горят огни (%d из %d)" % [castle_lit, clights.size()])
 		lobby.call("_apply_day_night", saved_dn)
 		lobby.set("_day_night_t", saved_dn)
 	var markers: Node = lobby.get_node_or_null("TeleportMarkers")

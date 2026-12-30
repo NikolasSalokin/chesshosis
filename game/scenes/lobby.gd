@@ -109,7 +109,6 @@ const CITY_ROOF_COLORS := [
 const CITY_BUILDINGS := [
 	[2, 2, 4, 4, 3.2], [7, 1, 3, 3, 2.6], [2, 9, 4, 3, 2.9], [7, 7, 3, 4, 3.6],
 	[14, 2, 5, 4, 3.4], [21, 1, 4, 3, 2.8], [27, 2, 5, 4, 4.0],
-	[14, 8, 4, 4, 2.7], [20, 8, 5, 3, 3.1], [28, 8, 4, 4, 3.5],
 	[38, 2, 4, 4, 3.3], [43, 1, 3, 3, 2.5], [38, 9, 4, 3, 3.0], [43, 8, 3, 4, 3.7],
 	[14, 18, 4, 3, 2.6], [29, 18, 4, 3, 2.8],
 	[2, 18, 4, 4, 3.0], [7, 18, 3, 3, 2.4], [2, 25, 4, 4, 3.4], [7, 25, 3, 4, 2.9],
@@ -117,14 +116,64 @@ const CITY_BUILDINGS := [
 	[2, 37, 4, 4, 3.0], [8, 37, 3, 4, 3.4], [14, 38, 5, 4, 3.8], [21, 37, 4, 3, 2.9],
 	[27, 38, 5, 4, 3.5], [38, 37, 4, 4, 3.2], [43, 38, 3, 3, 2.7],
 ]
+## Замок в городе (модель Sculta): стоит на месте трёх домов в северной
+## части площади, ворота смотрят на площадь (+Z). Клетки 16..30 × 6..14.
+const CASTLE_PATH := "res://assets/models/lobby/castle.glb"
+const CASTLE_CENTER := Vector3(-0.5, 0.0, -13.5)
+const CASTLE_ROT_Y := PI
+const CASTLE_SCALE := Vector3(0.7071, 0.8, 0.7071)
+const CASTLE_GROUND_Y := 0.02
+## Внутренние клетки комнат замка (в них ходят/сидят персонажи).
+const CASTLE_ROOM_CELLS := [
+	# Тронный зал.
+	Vector2i(21, 8), Vector2i(22, 8), Vector2i(23, 8), Vector2i(24, 8), Vector2i(25, 8),
+	Vector2i(21, 9), Vector2i(22, 9), Vector2i(23, 9), Vector2i(24, 9), Vector2i(25, 9),
+	# Прихожая и проход к воротам.
+	Vector2i(21, 10), Vector2i(22, 10), Vector2i(23, 10), Vector2i(24, 10), Vector2i(25, 10),
+	Vector2i(21, 11), Vector2i(22, 11), Vector2i(23, 11), Vector2i(24, 11), Vector2i(25, 11),
+	Vector2i(21, 12), Vector2i(22, 12), Vector2i(23, 12), Vector2i(24, 12), Vector2i(25, 12),
+	Vector2i(23, 13),
+	# Комната принцессы.
+	Vector2i(17, 11), Vector2i(18, 11), Vector2i(19, 11),
+	Vector2i(17, 12), Vector2i(18, 12), Vector2i(19, 12),
+	# Комната прислуги.
+	Vector2i(17, 8), Vector2i(18, 8), Vector2i(19, 8),
+	Vector2i(17, 9), Vector2i(18, 9), Vector2i(19, 9),
+	# Комната стражи.
+	Vector2i(27, 11), Vector2i(28, 11), Vector2i(29, 11),
+	Vector2i(27, 12), Vector2i(28, 12), Vector2i(29, 12),
+	# Кладовая.
+	Vector2i(27, 8), Vector2i(28, 8), Vector2i(29, 8),
+	Vector2i(27, 9), Vector2i(28, 9), Vector2i(29, 9),
+]
+## Стены, башни и выступы замка — клетки с коллизией (игрок и уличные NPC
+## не проходят сквозь замок; внутренние персонажи ходят отдельно).
+const CASTLE_BLOCKED_CELLS := [
+	Vector2i(16, 6), Vector2i(17, 6), Vector2i(29, 6), Vector2i(30, 6), Vector2i(16, 7),
+	Vector2i(17, 7), Vector2i(18, 7), Vector2i(19, 7), Vector2i(20, 7), Vector2i(21, 7),
+	Vector2i(22, 7), Vector2i(23, 7), Vector2i(24, 7), Vector2i(25, 7), Vector2i(26, 7),
+	Vector2i(27, 7), Vector2i(28, 7), Vector2i(29, 7), Vector2i(30, 7), Vector2i(16, 8),
+	Vector2i(20, 8), Vector2i(26, 8), Vector2i(30, 8), Vector2i(16, 9), Vector2i(20, 9),
+	Vector2i(26, 9), Vector2i(30, 9), Vector2i(16, 10), Vector2i(17, 10),
+	Vector2i(18, 10), Vector2i(19, 10), Vector2i(20, 10), Vector2i(26, 10),
+	Vector2i(27, 10), Vector2i(28, 10), Vector2i(29, 10), Vector2i(30, 10),
+	Vector2i(16, 11), Vector2i(20, 11), Vector2i(26, 11), Vector2i(30, 11),
+	Vector2i(16, 12), Vector2i(20, 12), Vector2i(26, 12), Vector2i(30, 12),
+	Vector2i(16, 13), Vector2i(17, 13), Vector2i(18, 13), Vector2i(19, 13),
+	Vector2i(20, 13), Vector2i(21, 13), Vector2i(22, 13), Vector2i(24, 13),
+	Vector2i(25, 13), Vector2i(26, 13), Vector2i(27, 13), Vector2i(28, 13),
+	Vector2i(29, 13), Vector2i(30, 13), Vector2i(16, 14), Vector2i(17, 14),
+	Vector2i(21, 14), Vector2i(22, 14), Vector2i(24, 14), Vector2i(25, 14),
+	Vector2i(29, 14), Vector2i(30, 14),
+]
 ## NPC-фигуры на улицах: тип, цвет, скорость (клеток/с), высота прыжка на клетку, рост.
 const CITY_NPC_SPECS := [
-	{"type": "knight", "color": "white", "speed": 1.7, "hop": 0.32, "height": 0.62},
-	{"type": "knight", "color": "black", "speed": 1.5, "hop": 0.32, "height": 0.62},
-	{"type": "pawn", "color": "white", "speed": 1.1, "hop": 0.0, "height": 0.5},
-	{"type": "pawn", "color": "black", "speed": 0.9, "hop": 0.0, "height": 0.5},
-	{"type": "bishop", "color": "white", "speed": 1.25, "hop": 0.0, "height": 0.58},
-	{"type": "rook", "color": "black", "speed": 1.0, "hop": 0.0, "height": 0.56},
+	{"type": "knight", "color": "white", "speed": 2.0, "hop": 0.34, "height": 0.62},
+	{"type": "knight", "color": "black", "speed": 1.45, "hop": 0.30, "height": 0.62},
+	{"type": "pawn", "color": "white", "speed": 1.15, "hop": 0.16, "height": 0.5},
+	{"type": "pawn", "color": "black", "speed": 0.65, "hop": 0.14, "height": 0.5},
+	{"type": "bishop", "color": "white", "speed": 0.9, "hop": 0.22, "height": 0.58},
+	{"type": "rook", "color": "black", "speed": 0.7, "hop": 0.12, "height": 0.56},
 ]
 ## Клетки улиц (по 2 в ширину): по ним NPC выбирают старт.
 const CITY_STREET_ROWS := [15, 16, 33, 34]
@@ -264,6 +313,12 @@ var _preview_dragging := false
 ## Город: NPC-фигуры и клетки, занятые домами.
 var _npcs: Array = []
 var _city_blocked: Array[Vector2i] = []
+## Замок: модель, персонажи внутри и ночные огни.
+var _castle_root: Node3D
+var _castle_npcs: Array = []
+var _castle_king: Node3D
+var _castle_lights: Array[OmniLight3D] = []
+var _castle_glass_mat: StandardMaterial3D
 ## Клетки-препятствия для маршрутов NPC (дома + лавка/гардероб/порталы).
 var _city_solid: Dictionary = {}
 var _city_rng := RandomNumberGenerator.new()
@@ -357,6 +412,7 @@ func _process(delta: float) -> void:
 	_update_shop_roof(delta)
 	_update_wardrobe_roof(delta)
 	_update_city_npcs(delta)
+	_update_castle_npcs(delta)
 	_update_day_night(delta)
 
 
@@ -2318,6 +2374,7 @@ func _build_city() -> void:
 	add_child(city)
 	_build_streets(city)
 	_build_buildings(city)
+	_build_castle(city)
 	_build_street_lamps(city)
 	_build_city_walk_grid()
 	_build_city_npcs(city)
@@ -2338,6 +2395,9 @@ func _build_city_walk_grid() -> void:
 	_city_solid[GUIDE_CELL] = true
 	for m in _teleport_markers:
 		_city_solid[m["cell"]] = true
+	# Уличные NPC не заходят внутрь замка (игроку вход через ворота открыт).
+	for c in CASTLE_ROOM_CELLS:
+		_city_solid[c] = true
 
 
 func _city_walkable(c: Vector2i) -> bool:
@@ -2604,6 +2664,10 @@ func _apply_day_night(t: float) -> void:
 		l.light_energy = 1.35 * night
 	if _lamp_head_mat != null:
 		_lamp_head_mat.emission_energy_multiplier = 0.25 + 3.0 * night
+	for l in _castle_lights:
+		l.light_energy = 0.25 + 1.55 * night
+	if _castle_glass_mat != null:
+		_castle_glass_mat.emission_energy_multiplier = 0.55 + 2.2 * night
 
 
 ## Высота земли в клетке: улицы чуть приподняты над клетками доски.
@@ -2696,6 +2760,244 @@ func _update_city_npcs(delta: float) -> void:
 		var want_yaw: float = atan2(to_p.x - from_p.x, to_p.z - from_p.z)
 		n["face_yaw"] = lerp_angle(float(n["face_yaw"]), want_yaw, clampf(delta * 12.0, 0.0, 1.0))
 		node.rotation.y = float(n["face_yaw"])
+
+
+# ------------------------------------------------------------------- замок
+
+## Перевод точки из координат модели Sculta (X вправо, Y — вход, Z вверх)
+## в мировые координаты лобби с учётом поворота и масштаба замка.
+func _castle_world(x_s: float, y_s: float, z_s: float) -> Vector3:
+	return CASTLE_CENTER + Vector3(
+		-x_s * CASTLE_SCALE.x,
+		z_s * CASTLE_SCALE.y,
+		y_s * CASTLE_SCALE.z)
+
+
+## Процедурная текстура «кирпич/плитка»: светлые блоки со швами и лёгким
+## разбросом яркости, чтобы замок не выглядел однотонным.
+func _make_pattern_texture(light_col: Color, line_col: Color, rows: int, cols: int) -> ImageTexture:
+	var n := 64
+	var img := Image.create_empty(n, n, false, Image.FORMAT_RGB8)
+	var row_h := float(n) / float(rows)
+	var col_w := float(n) / float(cols)
+	for y in n:
+		var row := int(float(y) / row_h)
+		var seam_y := fmod(float(y), row_h) < 1.5
+		var shift := float(row % 2) * col_w * 0.5
+		for x in n:
+			var xx := fmod(float(x) + shift, float(n))
+			var seam_x := fmod(xx, col_w) < 1.5
+			if seam_y or seam_x:
+				img.set_pixel(x, y, line_col)
+			else:
+				var bid := row * 37 + int(xx / col_w) * 17
+				var shade := 0.86 + 0.14 * float((bid * 13) % 9) / 8.0
+				img.set_pixel(x, y, Color(
+					light_col.r * shade, light_col.g * shade, light_col.b * shade))
+	return ImageTexture.create_from_image(img)
+
+
+func _apply_castle_textures(castle: Node3D) -> void:
+	var brick := _make_pattern_texture(Color(1.0, 0.97, 0.92), Color(0.62, 0.58, 0.54), 8, 4)
+	var tile := _make_pattern_texture(Color(0.92, 0.90, 0.86), Color(0.58, 0.56, 0.52), 4, 4)
+	var roof_tex := _make_pattern_texture(Color(0.86, 0.90, 1.0), Color(0.52, 0.57, 0.72), 8, 6)
+	for child in castle.get_children():
+		var mi := child as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var part := String(mi.name)
+		var tex: ImageTexture = null
+		var tile_scale := 0.65
+		if part in ["walls", "inner_walls", "towers", "trim", "merlons"]:
+			tex = brick
+		elif part == "dark":
+			tex = brick
+			tile_scale = 0.9
+		elif part == "floor":
+			tex = tile
+			tile_scale = 0.85
+		elif part == "roofs":
+			tex = roof_tex
+			tile_scale = 0.8
+		for i in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null:
+				continue
+			var mat := src.duplicate() as StandardMaterial3D
+			if part == "glass":
+				_castle_glass_mat = mat
+			elif tex != null:
+				mat.albedo_texture = tex
+				mat.uv1_triplanar = true
+				mat.uv1_scale = Vector3(tile_scale, tile_scale, tile_scale)
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			mi.set_surface_override_material(i, mat)
+
+
+func _add_castle_light(city: Node3D, xs: float, ys: float, zs: float, light_range: float) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.72, 0.38)
+	light.light_energy = 0.0
+	light.omni_range = light_range
+	light.omni_attenuation = 1.3
+	light.position = _castle_world(xs, ys, zs)
+	city.add_child(light)
+	_castle_lights.append(light)
+
+
+func _build_castle_lights(city: Node3D) -> void:
+	_add_castle_light(city, 0.0, -2.4, 1.6, 3.4)    # тронный зал
+	_add_castle_light(city, 0.0, 2.0, 1.6, 3.6)     # прихожая
+	_add_castle_light(city, 6.8, 2.0, 1.3, 2.6)     # спальня принцессы
+	_add_castle_light(city, 6.8, -2.4, 1.2, 2.4)    # комната прислуги
+	_add_castle_light(city, -6.8, 2.0, 1.2, 2.4)    # комната стражи
+	_add_castle_light(city, -6.8, -2.4, 1.0, 2.0)   # кладовая
+	_add_castle_light(city, 1.35, 4.6, 2.0, 2.2)    # факелы у ворот
+	_add_castle_light(city, -1.35, 4.6, 2.0, 2.2)
+
+
+func _build_castle(city: Node3D) -> void:
+	# Игроку доступны прихожая и тронный зал: стены/башни, помост с троном
+	# и места стражи у входа закрыты, внутренние комнаты отрезаны стенами.
+	for c in CASTLE_BLOCKED_CELLS:
+		_city_blocked.append(c)
+	for x in range(21, 26):
+		_city_blocked.append(Vector2i(x, 8))
+	_city_blocked.append(Vector2i(22, 12))
+	_city_blocked.append(Vector2i(24, 12))
+	var castle: Node3D = (load(CASTLE_PATH) as PackedScene).instantiate()
+	castle.name = "Castle"
+	castle.position = CASTLE_CENTER
+	castle.rotation.y = CASTLE_ROT_Y
+	castle.scale = CASTLE_SCALE
+	city.add_child(castle)
+	_castle_root = castle
+	_apply_castle_textures(castle)
+	_build_castle_lights(city)
+	_build_castle_npcs(city)
+	_apply_day_night(_day_night_t)
+
+
+func _tint_castle_model(root: Node, tint: Color) -> void:
+	if root is MeshInstance3D:
+		var mi := root as MeshInstance3D
+		if mi.mesh != null:
+			for i in mi.mesh.get_surface_count():
+				var src := mi.mesh.surface_get_material(i) as StandardMaterial3D
+				if src == null:
+					continue
+				var mat := src.duplicate() as StandardMaterial3D
+				var c := mat.albedo_color
+				mat.albedo_color = Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a)
+				mi.set_surface_override_material(i, mat)
+	for child in root.get_children():
+		_tint_castle_model(child, tint)
+
+
+func _spawn_castle_model(parent: Node3D, model_path: String, height: float,
+		tint: Color, pos: Vector3, yaw: float) -> Node3D:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation.y = yaw
+	parent.add_child(holder)
+	var model: Node3D = (load(model_path) as PackedScene).instantiate()
+	holder.add_child(model)
+	var aabb := _content_aabb(model)
+	if aabb.size.y > 0.0001:
+		var s: float = height / aabb.size.y
+		model.scale = Vector3(s, s, s)
+		model.position = Vector3(
+			-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
+	if tint != Color.WHITE:
+		_tint_castle_model(model, tint)
+	return holder
+
+
+func _castle_pick_next(from: Vector2i, prev: Vector2i, cells: Array) -> Vector2i:
+	var options: Array = []
+	for c in cells:
+		if absi(c.x - from.x) + absi(c.y - from.y) == 1 and c != prev:
+			options.append(c)
+	if options.is_empty():
+		for c in cells:
+			if absi(c.x - from.x) + absi(c.y - from.y) == 1:
+				options.append(c)
+	if options.is_empty():
+		return from
+	return options[_city_rng.randi_range(0, options.size() - 1)]
+
+
+func _add_castle_walker(parent: Node3D, model_path: String, height: float, tint: Color,
+		cells: Array, speed: float, hop: float, start_cell: Vector2i) -> void:
+	var p := _cell_center(start_cell)
+	p.y = CASTLE_GROUND_Y
+	var holder := _spawn_castle_model(parent, model_path, height, tint, p, 0.0)
+	var next_cell := _castle_pick_next(start_cell, start_cell, cells)
+	_castle_npcs.append({
+		"node": holder, "cells": cells, "from": start_cell, "to": next_cell,
+		"t": 0.0, "speed": speed, "hop": hop, "wait": 0.0, "face_yaw": 0.0,
+	})
+
+
+func _build_castle_npcs(city: Node3D) -> void:
+	# Король сидит на троне в тронном зале, лицом к воротам (+Z).
+	var seat_top: float = 0.89 * CASTLE_SCALE.y
+	var king_pos := _castle_world(0.0, -3.42, 0.0)
+	king_pos.y = seat_top - 0.10
+	_castle_king = _spawn_castle_model(city, "res://assets/models/white/king_white.glb",
+		0.54, Color.WHITE, king_pos, 0.0)
+	_castle_king.name = "CastleKing"
+	# Двое стражников у входа в замок (внутри, по бокам от ворот).
+	for i in 2:
+		var guard_cell := Vector2i(22 + i * 2, 12)
+		var gp := _cell_center(guard_cell)
+		gp.y = CASTLE_GROUND_Y
+		var guard := _spawn_castle_model(city, "res://assets/models/black/knight_black.glb",
+			0.58, Color.WHITE, gp, 0.0)
+		guard.name = "CastleGuard%d" % (i + 1)
+	# Принцесса неспешно ходит по спальне (столбец 17 занят кроватью).
+	_add_castle_walker(city, "res://assets/models/white/queen_white.glb", 0.52,
+		Color(1.0, 0.62, 0.82),
+		[Vector2i(18, 11), Vector2i(19, 11), Vector2i(18, 12), Vector2i(19, 12)],
+		0.5, 0.10, Vector2i(18, 11))
+	# Прислуга — две пешки в комнате прислуги, разной резвости.
+	var servant_cells := [Vector2i(18, 8), Vector2i(19, 8), Vector2i(18, 9), Vector2i(19, 9)]
+	_add_castle_walker(city, "res://assets/models/white/pawn_white.glb", 0.46,
+		Color(0.86, 0.78, 0.60), servant_cells, 0.75, 0.12, Vector2i(18, 8))
+	_add_castle_walker(city, "res://assets/models/white/pawn_white.glb", 0.46,
+		Color(0.72, 0.80, 0.92), servant_cells, 0.55, 0.12, Vector2i(19, 9))
+	# Стражник ходит по комнате стражи.
+	_add_castle_walker(city, "res://assets/models/black/knight_black.glb", 0.56,
+		Color.WHITE, [Vector2i(28, 11), Vector2i(28, 12)], 0.85, 0.10, Vector2i(28, 11))
+
+
+func _update_castle_npcs(delta: float) -> void:
+	for n in _castle_npcs:
+		var holder: Node3D = n["node"]
+		var wait: float = float(n["wait"]) - delta
+		if wait > 0.0:
+			n["wait"] = wait
+			continue
+		n["wait"] = 0.0
+		var from_c: Vector2i = n["from"]
+		var to_c: Vector2i = n["to"]
+		var t: float = clampf(float(n["t"]) + delta * float(n["speed"]), 0.0, 1.0)
+		var from_p := _cell_center(from_c)
+		var to_p := _cell_center(to_c)
+		var pos := from_p.lerp(to_p, t)
+		pos.y = CASTLE_GROUND_Y + sin(t * PI) * float(n["hop"])
+		holder.position = pos
+		var want_yaw: float = atan2(to_p.x - from_p.x, to_p.z - from_p.z)
+		n["face_yaw"] = lerp_angle(float(n["face_yaw"]), want_yaw, clampf(delta * 10.0, 0.0, 1.0))
+		holder.rotation.y = float(n["face_yaw"])
+		if t >= 1.0:
+			n["from"] = to_c
+			n["to"] = _castle_pick_next(to_c, from_c, n["cells"])
+			n["t"] = 0.0
+			if _city_rng.randf() < 0.4:
+				n["wait"] = _city_rng.randf_range(0.4, 1.8)
+		else:
+			n["t"] = t
 
 
 func _prepare_roof_materials(root: Node, meshes: Array, mats: Array) -> void:
