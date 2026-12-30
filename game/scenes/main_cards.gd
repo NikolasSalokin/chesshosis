@@ -417,7 +417,7 @@ func _bot_square_score(id: String, sq: Vector2i) -> float:
 				if _logic.is_hidden_from(c, _bot_color):
 					continue
 				var p = _logic.get_piece_at(c)
-				if p == null or p["color"] == _bot_color:
+				if p == null or p["color"] == _bot_color or str(p["type"]) == "king":
 					continue
 				var dmg: float = CardLib.CATAPULT_CENTER_DMG if (dx == 0 and dy == 0) else CardLib.CATAPULT_AREA_DMG
 				score += dmg
@@ -433,7 +433,7 @@ func _bot_square_score(id: String, sq: Vector2i) -> float:
 				if _logic.is_hidden_from(c, _bot_color):
 					continue
 				var p = _logic.get_piece_at(c)
-				if p == null or p["color"] == _bot_color:
+				if p == null or p["color"] == _bot_color or str(p["type"]) == "king":
 					continue
 				score += CardLib.LIGHTNING_DMG
 				if float(p.get("hp", 100.0)) <= CardLib.LIGHTNING_DMG:
@@ -457,10 +457,8 @@ func _bot_square_score(id: String, sq: Vector2i) -> float:
 	# fire_pillar: цель — первая вражеская фигура по линии/клетка с врагом.
 	if not _logic.is_hidden_from(sq, _bot_color):
 		var p = _logic.get_piece_at(sq)
-		if p != null and p["color"] != _bot_color:
+		if p != null and p["color"] != _bot_color and str(p["type"]) != "king":
 			score += CardLib.FIRE_PILLAR_DMG
-			if p["type"] == "king":
-				score += 500.0
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var cur: Vector2i = sq + d
 		var steps := 1
@@ -469,10 +467,8 @@ func _bot_square_score(id: String, sq: Vector2i) -> float:
 				break
 			var q = _logic.get_piece_at(cur)
 			if q != null:
-				if q["color"] != _bot_color:
+				if q["color"] != _bot_color and str(q["type"]) != "king":
 					score += CardLib.FIRE_PILLAR_DMG
-					if q["type"] == "king":
-						score += 500.0
 				break
 			cur += d
 			steps += 1

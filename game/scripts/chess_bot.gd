@@ -339,6 +339,11 @@ func _pst(type: String, row: int, col: int, color: int) -> float:
 
 # ---------------------------------------------------------------- генерация ходов
 
+## В режиме карт оглушённая (шок) фигура не имеет ходов.
+static func _is_shocked(logic, sq: Vector2i) -> bool:
+	return logic.has_method("effect_turns") and logic.effect_turns(sq, "shock") > 0
+
+
 func _legal_moves_for(logic) -> Array:
 	var side: int = logic.side_to_move
 	var enemy: int = Logic.opposite(side)
@@ -359,6 +364,8 @@ func _legal_moves_for(logic) -> Array:
 			if p == null or p["color"] != side:
 				continue
 			var from := Vector2i(col, row)
+			if _is_shocked(logic, from):
+				continue
 			var maybe_pinned: bool = pinned.has(from)
 			for m in logic.get_pseudo_moves(from):
 				if standard and not in_check and m["type"] != "king" \
@@ -392,6 +399,8 @@ func _legal_captures(logic) -> Array:
 			if p == null or p["color"] != side:
 				continue
 			var from := Vector2i(col, row)
+			if _is_shocked(logic, from):
+				continue
 			var maybe_pinned: bool = pinned.has(from)
 			for m in logic.get_pseudo_moves(from):
 				if m["captures"].is_empty() and m["promotion"] == "":

@@ -93,6 +93,47 @@ const WARDROBE_ROOF_OPAQUE := 1.0
 const WARDROBE_ROOF_CLEAR := 0.08
 const WARDROBE_ROOF_FADE := 0.3
 const WARDROBE_COLOR := Color(0.62, 0.40, 1.0)
+## Город вокруг площади: улицы, дома и NPC-фигуры (примитивная версия).
+const CITY_STREET_Z := [-8.0, 10.0]      # центры горизонтальных улиц (2 клетки)
+const CITY_STREET_X := [-12.0, 12.0]     # центры вертикальных улиц (2 клетки)
+const CITY_STREET_Y := 0.005             # верх улицы чуть выше клеток доски
+const CITY_BODY_COLORS := [
+	Color(0.78, 0.62, 0.45), Color(0.72, 0.50, 0.38), Color(0.64, 0.60, 0.64),
+	Color(0.80, 0.72, 0.55), Color(0.62, 0.46, 0.36), Color(0.70, 0.66, 0.58),
+]
+const CITY_ROOF_COLORS := [
+	Color(0.44, 0.20, 0.15), Color(0.32, 0.24, 0.22), Color(0.24, 0.30, 0.36),
+	Color(0.40, 0.26, 0.18),
+]
+## Дома: [cx, cy, w, d, h] — левый верхний угол в клетках, размер и высота.
+const CITY_BUILDINGS := [
+	[2, 2, 4, 4, 3.2], [7, 1, 3, 3, 2.6], [2, 9, 4, 3, 2.9], [7, 7, 3, 4, 3.6],
+	[14, 2, 5, 4, 3.4], [21, 1, 4, 3, 2.8], [27, 2, 5, 4, 4.0],
+	[14, 8, 4, 4, 2.7], [20, 8, 5, 3, 3.1], [28, 8, 4, 4, 3.5],
+	[38, 2, 4, 4, 3.3], [43, 1, 3, 3, 2.5], [38, 9, 4, 3, 3.0], [43, 8, 3, 4, 3.7],
+	[14, 18, 4, 3, 2.6], [29, 18, 4, 3, 2.8],
+	[2, 18, 4, 4, 3.0], [7, 18, 3, 3, 2.4], [2, 25, 4, 4, 3.4], [7, 25, 3, 4, 2.9],
+	[38, 18, 4, 4, 3.1], [43, 18, 3, 3, 2.6], [38, 25, 4, 4, 3.5], [43, 25, 3, 4, 2.8],
+	[2, 37, 4, 4, 3.0], [8, 37, 3, 4, 3.4], [14, 38, 5, 4, 3.8], [21, 37, 4, 3, 2.9],
+	[27, 38, 5, 4, 3.5], [38, 37, 4, 4, 3.2], [43, 38, 3, 3, 2.7],
+]
+## NPC-фигуры на улицах: тип, цвет, путь, скорость, высота прыжка, период.
+const CITY_NPC_SPECS := [
+	{"type": "knight", "color": "white", "pts": [Vector3(-12, 0, -8), Vector3(12, 0, -8)],
+		"pingpong": true, "speed": 1.8, "hop": 0.42, "period": 0.5, "height": 0.62},
+	{"type": "knight", "color": "black", "pts": [Vector3(12, 0, 10), Vector3(-12, 0, 10)],
+		"pingpong": true, "speed": 1.6, "hop": 0.42, "period": 0.55, "height": 0.62},
+	{"type": "pawn", "color": "white",
+		"pts": [Vector3(-12, 0, -8), Vector3(12, 0, -8), Vector3(12, 0, 10), Vector3(-12, 0, 10)],
+		"pingpong": false, "speed": 1.2, "hop": 0.14, "period": 0.3, "height": 0.5},
+	{"type": "pawn", "color": "black",
+		"pts": [Vector3(12, 0, 10), Vector3(-12, 0, 10), Vector3(-12, 0, -8), Vector3(12, 0, -8)],
+		"pingpong": false, "speed": 1.0, "hop": 0.14, "period": 0.34, "height": 0.5},
+	{"type": "bishop", "color": "white", "pts": [Vector3(-12, 0, 10), Vector3(-12, 0, -8)],
+		"pingpong": true, "speed": 1.3, "hop": 0.24, "period": 0.4, "height": 0.58},
+	{"type": "rook", "color": "black", "pts": [Vector3(12, 0, -8), Vector3(12, 0, 10)],
+		"pingpong": true, "speed": 1.1, "hop": 0.10, "period": 0.28, "height": 0.56},
+]
 ## Плитка наклейки в меню: квадратный блок с картинкой.
 const STICKER_TILE_SIZE := 80.0
 const STICKER_ROTATE_STEP := 15.0
@@ -222,6 +263,10 @@ var _preview_pivot: Node3D
 var _preview_pawn: Node3D
 var _preview_dragging := false
 
+## Город: NPC-фигуры и клетки, занятые домами.
+var _npcs: Array = []
+var _city_blocked: Array[Vector2i] = []
+
 var _hover_following := false
 var _hover_origin: Dictionary = {}
 var _placement_dirty := false
@@ -240,6 +285,7 @@ func _ready() -> void:
 	_build_player()
 	_build_camera()
 	_build_lights()
+	_build_city()
 	_build_hud()
 	_create_teleport_markers()
 	_build_portal_guide()
@@ -301,6 +347,7 @@ func _process(delta: float) -> void:
 	_follow_camera(delta)
 	_update_shop_roof(delta)
 	_update_wardrobe_roof(delta)
+	_update_city_npcs(delta)
 
 
 # ------------------------------------------------------------------ движение
@@ -2246,6 +2293,238 @@ func _build_portal_guide() -> void:
 	holder.add_child(lbl)
 
 
+
+# ---------------------------------------------------------------------- город
+
+func _build_city() -> void:
+	var city := Node3D.new()
+	city.name = "City"
+	add_child(city)
+	_build_streets(city)
+	_build_buildings(city)
+	_build_street_lamps(city)
+	_build_city_npcs(city)
+
+
+func _street_slab(city: Node3D, top: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = Vector3(top.x, top.y - size.y * 0.5, top.z)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	city.add_child(mi)
+
+
+func _build_streets(city: Node3D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.42, 0.40, 0.37)
+	mat.roughness = 0.92
+	for z_center in CITY_STREET_Z:
+		_street_slab(city, Vector3(0.0, CITY_STREET_Y, z_center),
+			Vector3(COLS * CELL, 0.03, 2.0), mat)
+	# Вертикальные улицы рвём на три отрезка, чтобы не пересекались с горизонтальными.
+	for x_center in CITY_STREET_X:
+		for seg in [[-16.5, 15.0], [1.0, 16.0], [17.5, 13.0]]:
+			_street_slab(city, Vector3(x_center, CITY_STREET_Y, seg[0]),
+				Vector3(2.0, 0.03, seg[1]), mat)
+
+
+func _build_buildings(city: Node3D) -> void:
+	for spec in CITY_BUILDINGS:
+		_build_house(city, spec)
+
+
+func _build_house(city: Node3D, spec: Array) -> void:
+	var cx: int = spec[0]
+	var cy: int = spec[1]
+	var w: int = spec[2]
+	var d: int = spec[3]
+	var h: float = spec[4]
+	var center := Vector3(
+		(cx + (w - 1) * 0.5 - (COLS - 1) * 0.5) * CELL,
+		0.0,
+		(cy + (d - 1) * 0.5 - (ROWS - 1) * 0.5) * CELL)
+	for dx in w:
+		for dy in d:
+			_city_blocked.append(Vector2i(cx + dx, cy + dy))
+
+	var bsize := Vector3(w * CELL - 0.12, h, d * CELL - 0.12)
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = bsize
+	body.mesh = bm
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = CITY_BODY_COLORS[(cx * 7 + cy * 3) % CITY_BODY_COLORS.size()]
+	body_mat.roughness = 0.85
+	body.material_override = body_mat
+	body.position = center + Vector3(0.0, h * 0.5, 0.0)
+	city.add_child(body)
+
+	var roof_h: float = clampf(maxf(float(w), float(d)) * 0.32, 0.7, 1.3)
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	if w >= d:
+		pm.size = Vector3(d * CELL + 0.28, roof_h, w * CELL + 0.28)
+		roof.rotation.y = PI / 2.0
+	else:
+		pm.size = Vector3(w * CELL + 0.28, roof_h, d * CELL + 0.28)
+	roof.mesh = pm
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = CITY_ROOF_COLORS[(cx * 5 + cy * 11) % CITY_ROOF_COLORS.size()]
+	roof_mat.roughness = 0.8
+	roof.material_override = roof_mat
+	roof.position = center + Vector3(0.0, h + roof_h * 0.5 - 0.01, 0.0)
+	city.add_child(roof)
+
+	# Окна (тёплый свет) и дверь на стене, обращённой к центру города.
+	var face: float = 1.0 if center.z < 0.0 else -1.0
+	var face_z: float = center.z + face * (bsize.z * 0.5 + 0.015)
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_color = Color(1.0, 0.82, 0.48)
+	win_mat.emission_enabled = true
+	win_mat.emission = Color(1.0, 0.78, 0.42)
+	win_mat.emission_energy_multiplier = 1.5
+	win_mat.roughness = 0.4
+	var floors := 2 if h > 2.9 else 1
+	for fl in floors:
+		var wy := 1.15 + float(fl) * 1.05
+		if wy + 0.23 > h - 0.1:
+			continue
+		var offsets: Array = [-0.28, 0.28] if w >= 4 else ([-0.22] if w == 3 else [])
+		for ox in offsets:
+			var win := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(0.32, 0.44, 0.07)
+			win.mesh = wm
+			win.material_override = win_mat
+			win.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			win.position = Vector3(center.x + ox * w * CELL, wy, face_z)
+			city.add_child(win)
+	# Дверь внизу по центру.
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.44, 0.74, 0.09)
+	door.mesh = dm
+	var door_mat := StandardMaterial3D.new()
+	door_mat.albedo_color = Color(0.24, 0.15, 0.09)
+	door_mat.roughness = 0.7
+	door.material_override = door_mat
+	door.position = Vector3(center.x, 0.37, face_z)
+	city.add_child(door)
+
+
+func _build_street_lamps(city: Node3D) -> void:
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.12, 0.12, 0.14)
+	pole_mat.metallic = 0.6
+	pole_mat.roughness = 0.4
+	var head_mat := StandardMaterial3D.new()
+	head_mat.albedo_color = Color(1.0, 0.85, 0.55)
+	head_mat.emission_enabled = true
+	head_mat.emission = Color(1.0, 0.78, 0.42)
+	head_mat.emission_energy_multiplier = 1.8
+	for zc in CITY_STREET_Z:
+		for xc in CITY_STREET_X:
+			var base := Vector3(float(xc) + 1.15, 0.0, float(zc) + 1.15)
+			var pole := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.035
+			pm.bottom_radius = 0.055
+			pm.height = 1.8
+			pm.radial_segments = 10
+			pole.mesh = pm
+			pole.material_override = pole_mat
+			pole.position = base + Vector3(0.0, 0.9, 0.0)
+			city.add_child(pole)
+			var head := MeshInstance3D.new()
+			var hm := SphereMesh.new()
+			hm.radius = 0.12
+			hm.height = 0.24
+			hm.radial_segments = 12
+			hm.rings = 6
+			head.mesh = hm
+			head.material_override = head_mat
+			head.position = base + Vector3(0.0, 1.86, 0.0)
+			city.add_child(head)
+			var light := OmniLight3D.new()
+			light.light_color = Color(1.0, 0.78, 0.45)
+			light.light_energy = 0.7
+			light.omni_range = 3.2
+			light.position = base + Vector3(0.0, 1.75, 0.0)
+			city.add_child(light)
+
+
+func _npc_model_path(piece_type: String, color_name: String) -> String:
+	return "res://assets/models/%s/%s_%s.glb" % [color_name, piece_type, color_name]
+
+
+func _build_city_npcs(city: Node3D) -> void:
+	for spec in CITY_NPC_SPECS:
+		var pts: Array = spec["pts"]
+		var start: Vector3 = pts[0]
+		var holder := Node3D.new()
+		holder.position = Vector3(start.x, 0.02, start.z)
+		city.add_child(holder)
+		var model: Node3D = (load(_npc_model_path(spec["type"], spec["color"])) as PackedScene).instantiate()
+		holder.add_child(model)
+		var aabb := _content_aabb(model)
+		if aabb.size.y > 0.0001:
+			var s: float = float(spec["height"]) / aabb.size.y
+			model.scale = Vector3(s, s, s)
+			model.position = Vector3(
+				-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
+		_npcs.append({
+			"node": holder, "pts": pts, "idx": 1, "dir": 1,
+			"pingpong": spec["pingpong"], "speed": float(spec["speed"]),
+			"hop": float(spec["hop"]), "period": float(spec["period"]),
+			"phase": float(_npcs.size()) * 1.7,
+		})
+
+
+func _update_city_npcs(delta: float) -> void:
+	for n in _npcs:
+		var pts: Array = n["pts"]
+		var idx: int = n["idx"]
+		var dir: int = n["dir"]
+		var node: Node3D = n["node"]
+		var pos := node.position
+		var remain: float = float(n["speed"]) * delta
+		var move_dir := Vector3.ZERO
+		var guard := 0
+		while remain > 0.0001 and guard < 8:
+			guard += 1
+			var target: Vector3 = pts[idx]
+			var d := Vector3(target.x - pos.x, 0.0, target.z - pos.z)
+			var dist := d.length()
+			if dist <= remain:
+				pos.x = target.x
+				pos.z = target.z
+				move_dir = d
+				remain -= dist
+				if bool(n["pingpong"]):
+					if idx + dir < 0 or idx + dir >= pts.size():
+						dir = -dir
+					idx += dir
+				else:
+					idx = (idx + 1) % pts.size()
+				n["idx"] = idx
+				n["dir"] = dir
+			else:
+				var stepv := d / dist
+				pos.x += stepv.x * remain
+				pos.z += stepv.z * remain
+				move_dir = stepv
+				remain = 0.0
+		if move_dir.length() > 0.001:
+			node.rotation.y = atan2(move_dir.x, move_dir.z)
+		var phase: float = float(n["phase"]) + delta * TAU / float(n["period"])
+		n["phase"] = phase
+		pos.y = 0.02 + absf(sin(phase)) * float(n["hop"])
+		node.position = pos
+
+
 func _prepare_roof_materials(root: Node, meshes: Array, mats: Array) -> void:
 	for child in root.get_children():
 		if child is MeshInstance3D:
@@ -2316,6 +2595,8 @@ func _apply_wardrobe_roof_alpha() -> void:
 ## Можно ли сделать шаг с текущей клетки в target: стены/мебель лавки и
 ## гардероба имеют коллизию, войти и выйти можно только через дверь.
 func _can_step_to(target: Vector2i) -> bool:
+	if target in _city_blocked:
+		return false
 	if target in SHOP_BLOCKED_CELLS:
 		return false
 	if target == SHOP_PAD_CELL and _cell != SHOP_DOOR_OUTSIDE:

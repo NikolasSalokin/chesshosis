@@ -14,6 +14,7 @@ func _init() -> void:
 	_test_logic()
 	_test_cards()
 	_test_defense()
+	_test_king_immune()
 	await _test_scene()
 	await _test_scene_defense()
 	if _fail == 0:
@@ -73,9 +74,17 @@ func _test_logic() -> void:
 	_check(l4.get_legal_moves(Vector2i(4, 0)).is_empty(), "оглушённая фигура не ходит")
 	l4.apply_turn_end(LogicCards.BLACK)
 	_check(l4.effect_turns(Vector2i(4, 0), "shock") == 0, "оглушение спадает в конце хода")
-	# Смерть короля завершает партию.
+	# Смерть короля (шахматным взятием) завершает партию.
 	var l5 = LogicCards.new()
-	l5.damage(Vector2i(4, 0), 100.0)
+	for row in 8:
+		for col in 8:
+			l5.board[row][col] = null
+	l5.place_piece(Vector2i(4, 7), "king", LogicCards.WHITE)
+	l5.place_piece(Vector2i(4, 0), "king", LogicCards.BLACK)
+	l5.place_piece(Vector2i(4, 1), "rook", LogicCards.WHITE)
+	l5.side_to_move = LogicCards.WHITE
+	var cap_mv: Dictionary = l5.find_legal_move(Vector2i(4, 1), Vector2i(4, 0))
+	l5.make_move(cap_mv)
 	_check(l5.get_result() == LogicCards.RESULT_CHECKMATE, "смерть чёрного короля — конец партии")
 	_check(l5.king_alive(LogicCards.BLACK) == false and l5.king_alive(LogicCards.WHITE), "короли: белый жив, чёрный пал")
 	# Превращение пешки восстанавливает HP.
@@ -101,9 +110,10 @@ func _test_cards() -> void:
 	var l = LogicCards.new()
 	var res: Dictionary = CardLib.play(l, LogicCards.WHITE, "lightning", Vector2i(4, 0))
 	_check(bool(res["ok"]), "молния применяется")
-	_check(is_equal_approx(float(l.get_piece_at(Vector2i(4, 0))["hp"]), 70.0), "король (4,0) получил 30")
+	_check(is_equal_approx(float(l.get_piece_at(Vector2i(4, 0))["hp"]), 100.0), "король (4,0) невредим: заклинания его не берут")
 	_check(is_equal_approx(float(l.get_piece_at(Vector2i(5, 0))["hp"]), 70.0), "слон/конь (5,0) получил 30")
-	_check(l.effect_turns(Vector2i(4, 0), "shock") == 1, "молния оглушает")
+	_check(l.effect_turns(Vector2i(5, 0), "shock") == 1, "молния оглушает")
+	_check(l.effect_turns(Vector2i(4, 0), "shock") == 0, "короля молния не оглушает")
 	_check(is_equal_approx(float(l.get_piece_at(Vector2i(4, 1))["hp"]), 70.0), "пешка (4,1) получила 30")
 
 	# Ядовитая стрела: только вражеская фигура, 10 урона на 5 ходов.
@@ -126,7 +136,7 @@ func _test_cards() -> void:
 	var r3: Dictionary = CardLib.play(l3, LogicCards.WHITE, "fire_pillar", Vector2i(4, 1))
 	_check(bool(r3["ok"]), "столб огня применяется")
 	_check(is_equal_approx(float(l3.get_piece_at(Vector2i(4, 1))["hp"]), 75.0), "цель столба получила 25")
-	_check(is_equal_approx(float(l3.get_piece_at(Vector2i(4, 0))["hp"]), 75.0), "король за целью получил 25")
+	_check(is_equal_approx(float(l3.get_piece_at(Vector2i(4, 0))["hp"]), 100.0), "король за целью невредим: заклинание его не берёт")
 	_check(l3.effect_turns(Vector2i(4, 1), "burn") == 2, "возгорание на 2 хода")
 
 	# Катапульта: только ряды 2-5, 50 в центре / 25 вокруг, отбрасывание.
@@ -266,6 +276,68 @@ func _test_defense() -> void:
 	_check(not l5.is_hidden_from(Vector2i(4, 1), LogicCards.BLACK), "после дыма клетка снова видна")
 
 
+func _test_king_immune() -> void:
+	print("Король неуязвим к заклинаниям")
+	var l = LogicCards.new()
+	var bk := Vector2i(4, 0)
+	# Прямой урон, тики и вредные эффекты на короля не действуют.
+	_check(is_equal_approx(l.damage(bk, 50.0), 0.0) and
+		is_equal_approx(float(l.get_piece_at(bk)["hp"]), 100.0),
+		"урон заклинанием не снимает HP короля")
+	l.add_effect(bk, "burn", 2, 10.0)
+	l.add_effect(bk, "poison", 2, 10.0)
+	l.add_effect(bk, "shock", 1)
+	_check(l.effect_turns(bk, "burn") == 0 and l.effect_turns(bk, "poison") == 0
+		and l.effect_turns(bk, "shock") == 0, "горение, яд и шок на короля не ложатся")
+	# Молния по 2×2 рядом с королём бьёт соседа, но не короля.
+	var rl: Dictionary = CardLib.play(l, LogicCards.WHITE, "lightning", Vector2i(4, 0))
+	_check(bool(rl["ok"]), "молния применяется рядом с королём")
+	_check(is_equal_approx(float(l.get_piece_at(bk)["hp"]), 100.0), "молния не ранит короля")
+	var pawn_hit := true
+	for ev in rl["events"]:
+		if ev.get("sq", Vector2i(-1, -1)) == bk:
+			pawn_hit = false
+	_check(pawn_hit, "в событиях молнии нет урона по королю")
+	# Огонь и катапульта короля не задевают.
+	CardLib.play(l, LogicCards.WHITE, "fire_pillar", Vector2i(4, 0))
+	_check(is_equal_approx(float(l.get_piece_at(bk)["hp"]), 100.0), "столб огня не ранит короля")
+	CardLib.play(l, LogicCards.WHITE, "catapult", Vector2i(4, 1))
+	_check(l.get_piece_at(bk) != null and is_equal_approx(float(l.get_piece_at(bk)["hp"]), 100.0),
+		"катапульта не ранит и не сдвигает короля")
+	_check(l.get_piece_at(bk) != null, "король на месте после катапульты")
+	# Целевые карты на короля не наводятся.
+	_check(not CardLib.valid_target(l, LogicCards.WHITE, "poison_arrow", bk),
+		"ядовитую стрелу нельзя навести на короля")
+	_check(not CardLib.valid_target(l, LogicCards.WHITE, "push", bk),
+		"толчок нельзя применить к королю")
+	_check(not CardLib.valid_target(l, LogicCards.WHITE, "self_destruct", Vector2i(4, 7)),
+		"самоподрыв нельзя применить к своему королю")
+	_check(CardLib.valid_target(l, LogicCards.WHITE, "shield", Vector2i(4, 7)),
+		"щит на своего короля наложить можно")
+	# Отражение шипов не бьёт короля.
+	var l2 = LogicCards.new()
+	var refl: Dictionary = CardLib.play(l2, LogicCards.WHITE, "thorns", Vector2i(4, 7))
+	_check(bool(refl["ok"]), "шипы на своего короля ставятся")
+	CardLib.play(l2, LogicCards.BLACK, "lightning", Vector2i(3, 6))
+	_check(is_equal_approx(float(l2.get_piece_at(Vector2i(4, 0))["hp"]), 100.0),
+		"отражение шипов не ранит вражеского короля")
+	# Обычное шахматное взятие по-прежнему убивает короля.
+	var l3 = LogicCards.new()
+	for row in 8:
+		for col in 8:
+			l3.board[row][col] = null
+	l3.place_piece(Vector2i(4, 7), "king", LogicCards.WHITE)
+	l3.place_piece(Vector2i(4, 0), "king", LogicCards.BLACK)
+	l3.place_piece(Vector2i(4, 1), "rook", LogicCards.WHITE)
+	l3.side_to_move = LogicCards.WHITE
+	var mv: Dictionary = l3.find_legal_move(Vector2i(4, 1), Vector2i(4, 0))
+	_check(not mv.is_empty(), "ладья может взять короля ходом")
+	l3.make_move(mv)
+	_check(l3.get_piece_at(Vector2i(4, 0)) != null and l3.get_piece_at(Vector2i(4, 0))["type"] == "rook",
+		"шахматное взятие убивает короля")
+	_check(l3.get_result() != LogicCards.RESULT_PLAYING, "после смерти короля партия окончена")
+
+
 func _test_scene() -> void:
 	print("Сцена карт")
 	await process_frame
@@ -294,11 +366,11 @@ func _test_scene() -> void:
 	main._on_card_clicked(0)
 	_check(main._targeting_idx == 0, "карта выбрана для цели")
 	main._on_square_clicked(Vector2i(4, 0))
-	_check(is_equal_approx(float(main._logic.get_piece_at(Vector2i(4, 0))["hp"]), 70.0),
-		"молния из сцены сняла 30 HP с короля")
+	_check(is_equal_approx(float(main._logic.get_piece_at(Vector2i(4, 0))["hp"]), 100.0),
+		"молния из сцены не ранит короля")
 	_check(main._energy == 2, "энергия уменьшилась до 2")
 	_check(main._hand.size() == 4, "сыгранная карта ушла из руки")
-	_check(main._logic.effect_turns(Vector2i(4, 0), "shock") == 1, "король оглушён")
+	_check(main._logic.effect_turns(Vector2i(4, 0), "shock") == 0, "король не оглушён")
 
 	# Шахматный ход не завершает ход: сторона та же, второй ход фигурой запрещён.
 	var mv: Dictionary = main._logic.find_legal_move(Vector2i(4, 6), Vector2i(4, 4))

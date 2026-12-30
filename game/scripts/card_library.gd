@@ -147,14 +147,21 @@ static func valid_target(logic, side: int, id: String, target_sq: Vector2i) -> b
 			return true
 		"enemy_piece":
 			var p = logic.get_piece_at(target_sq)
-			return p != null and p["color"] != side
+			return p != null and p["color"] != side and not _is_king(p)
 		"own_piece":
 			var p = logic.get_piece_at(target_sq)
-			return p != null and p["color"] == side
+			if p == null or p["color"] != side:
+				return false
+			if id == "self_destruct" and _is_king(p):
+				return false
+			return true
 		"any_piece":
-			if logic.get_piece_at(target_sq) == null:
+			var target_p = logic.get_piece_at(target_sq)
+			if target_p == null:
 				return false
 			if id == "push":
+				if _is_king(target_p):
+					return false
 				var info: Dictionary = push_info(logic, side, target_sq)
 				return not info.is_empty() and int(info["steps"]) >= 1
 			return true
@@ -240,10 +247,17 @@ static func play(logic, side: int, id: String, target_sq: Vector2i,
 	return {"ok": false, "events": []}
 
 
+## Король не цель заклинаний: карты его не бьют и не двигают.
+static func _is_king(p) -> bool:
+	return p != null and str(p["type"]) == "king"
+
+
 static func _hit(logic, events: Array, sq: Vector2i, amount: float) -> bool:
 	var p = logic.get_piece_at(sq)
 	if p == null:
 		return false
+	if _is_king(p):
+		return true
 	var dealt: float = logic.damage(sq, amount)
 	var alive = logic.get_piece_at(sq) != null
 	events.append({
@@ -262,7 +276,7 @@ static func _play_lightning(logic, side: int, target_sq: Vector2i) -> Array:
 			if not logic.in_bounds(c):
 				continue
 			var p = logic.get_piece_at(c)
-			if p == null or p["color"] == side:
+			if p == null or p["color"] == side or _is_king(p):
 				continue
 			if _hit(logic, events, c, LIGHTNING_DMG):
 				logic.add_effect(c, "shock", 1)
@@ -285,7 +299,7 @@ static func _play_fire_pillar(logic, side: int, target_sq: Vector2i) -> Array:
 			steps += 1
 	for c in cells:
 		var p = logic.get_piece_at(c)
-		if p == null or p["color"] == side:
+		if p == null or p["color"] == side or _is_king(p):
 			continue
 		if _hit(logic, events, c, FIRE_PILLAR_DMG):
 			logic.add_effect(c, "burn", BURN_TURNS, BURN_DMG)
@@ -296,7 +310,7 @@ static func _play_fire_pillar(logic, side: int, target_sq: Vector2i) -> Array:
 static func _play_poison_arrow(logic, side: int, target_sq: Vector2i) -> Array:
 	var events: Array = []
 	var p = logic.get_piece_at(target_sq)
-	if p == null or p["color"] == side:
+	if p == null or p["color"] == side or _is_king(p):
 		return events
 	logic.add_effect(target_sq, "poison", POISON_TURNS, POISON_DMG)
 	events.append({"type": "effect", "sq": target_sq, "kind": "poison", "turns": POISON_TURNS})
@@ -312,7 +326,7 @@ static func _play_catapult(logic, side: int, center: Vector2i) -> Array:
 			if not logic.in_bounds(c):
 				continue
 			var p = logic.get_piece_at(c)
-			if p == null or p["color"] == side:
+			if p == null or p["color"] == side or _is_king(p):
 				continue
 			var dmg: float = CATAPULT_CENTER_DMG if (dx == 0 and dy == 0) else CATAPULT_AREA_DMG
 			victims.append({"sq": c, "dx": dx, "dy": dy, "dmg": dmg})
@@ -343,7 +357,7 @@ static func _play_catapult(logic, side: int, center: Vector2i) -> Array:
 static func _play_self_destruct(logic, side: int, target_sq: Vector2i) -> Array:
 	var events: Array = []
 	var p = logic.get_piece_at(target_sq)
-	if p == null or p["color"] != side:
+	if p == null or p["color"] != side or _is_king(p):
 		return events
 	var dmg: float = float(SELFDESTRUCT_DMG.get(p["type"], 25.0))
 	logic.damage(target_sq, 9999.0, false)
@@ -356,7 +370,7 @@ static func _play_self_destruct(logic, side: int, target_sq: Vector2i) -> Array:
 			if not logic.in_bounds(c):
 				continue
 			var q = logic.get_piece_at(c)
-			if q == null or q["color"] == side:
+			if q == null or q["color"] == side or _is_king(q):
 				continue
 			_hit(logic, events, c, dmg)
 	return events

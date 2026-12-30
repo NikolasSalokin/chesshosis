@@ -66,6 +66,13 @@ func king_alive(color: int) -> bool:
 	return _find_king(board, color) != Vector2i(-1, -1)
 
 
+## Король неуязвим к заклинаниям: карты и их эффекты не наносят ему урон
+## и не ослабляют его (взять короля можно только обычным шахматным ходом).
+func is_spell_immune(sq: Vector2i) -> bool:
+	var p = get_piece_at(sq)
+	return p != null and str(p["type"]) == "king"
+
+
 ## Ходы без проверки на шах; оглушённая (шок) фигура не ходит.
 func get_legal_moves(sq: Vector2i) -> Array:
 	var piece = get_piece_at(sq)
@@ -91,6 +98,8 @@ func damage(sq: Vector2i, amount: float, allow_reflect: bool = true) -> float:
 	var p = get_piece_at(sq)
 	if p == null or amount <= 0.0:
 		return 0.0
+	if str(p["type"]) == "king":
+		return 0.0
 	if not p.has("hp"):
 		p["hp"] = MAX_HP
 	var incoming: float = amount
@@ -110,7 +119,7 @@ func damage(sq: Vector2i, amount: float, allow_reflect: bool = true) -> float:
 	last_result = get_result()
 	if allow_reflect and had_thorns and incoming > 0.0:
 		var target_sq: Vector2i = _find_same_type_enemy(ptype, pcolor, sq)
-		if target_sq != Vector2i(-1, -1):
+		if target_sq != Vector2i(-1, -1) and not is_spell_immune(target_sq):
 			var reflected: float = damage(target_sq, incoming, false)
 			var alive: bool = get_piece_at(target_sq) != null
 			_reflect_events.append({
@@ -173,6 +182,8 @@ func heal(sq: Vector2i, amount: float) -> float:
 func add_effect(sq: Vector2i, kind: String, turns: int, dmg: float = 0.0) -> void:
 	var p = get_piece_at(sq)
 	if p == null:
+		return
+	if kind in ["shock", "burn", "poison"] and is_spell_immune(sq):
 		return
 	if not p.has("effects"):
 		p["effects"] = {}
