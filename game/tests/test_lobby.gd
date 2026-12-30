@@ -155,6 +155,29 @@ func _init() -> void:
 				route_changed = false
 		_check(steps_ok, "NPC шагают только по одной клетке за шаг и не заходят в дома")
 		_check(route_changed, "у каждого NPC маршрут со временем меняется")
+		var grounded := true
+		for n in npcs:
+			if float(n["hop"]) > 0.0:
+				continue
+			lobby.call("_update_city_npcs", 0.0)
+			if (n["node"] as Node3D).position.y > 0.006:
+				grounded = false
+		_check(grounded, "ходящие NPC стоят на доске, а не левитируют")
+		var lamps: Array = lobby.get("_lamp_lights")
+		_check(lamps.size() >= 16, "вдоль улиц расставлены фонари (есть %d)" % lamps.size())
+		var saved_dn: float = lobby.get("_day_night_t")
+		lobby.call("_apply_day_night", 0.0)
+		var sun_noon: float = (lobby.get("_sun") as DirectionalLight3D).light_energy
+		lobby.call("_apply_day_night", 0.5)
+		var sun_night: float = (lobby.get("_sun") as DirectionalLight3D).light_energy
+		var lit := 0
+		for l in lamps:
+			if (l as OmniLight3D).light_energy > 0.5:
+				lit += 1
+		_check(sun_night < sun_noon, "ночью солнце тусклее, чем днём (%.2f < %.2f)" % [sun_night, sun_noon])
+		_check(lit == lamps.size(), "ночью горят все фонари (%d из %d)" % [lit, lamps.size()])
+		lobby.call("_apply_day_night", saved_dn)
+		lobby.set("_day_night_t", saved_dn)
 	var markers: Node = lobby.get_node_or_null("TeleportMarkers")
 	_check(markers != null, "контейнер телепортов существует")
 	if markers != null:

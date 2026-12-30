@@ -119,16 +119,19 @@ const CITY_BUILDINGS := [
 ]
 ## NPC-фигуры на улицах: тип, цвет, скорость (клеток/с), высота прыжка на клетку, рост.
 const CITY_NPC_SPECS := [
-	{"type": "knight", "color": "white", "speed": 1.7, "hop": 0.42, "height": 0.62},
-	{"type": "knight", "color": "black", "speed": 1.5, "hop": 0.42, "height": 0.62},
-	{"type": "pawn", "color": "white", "speed": 1.1, "hop": 0.14, "height": 0.5},
-	{"type": "pawn", "color": "black", "speed": 0.9, "hop": 0.14, "height": 0.5},
-	{"type": "bishop", "color": "white", "speed": 1.25, "hop": 0.24, "height": 0.58},
-	{"type": "rook", "color": "black", "speed": 1.0, "hop": 0.10, "height": 0.56},
+	{"type": "knight", "color": "white", "speed": 1.7, "hop": 0.32, "height": 0.62},
+	{"type": "knight", "color": "black", "speed": 1.5, "hop": 0.32, "height": 0.62},
+	{"type": "pawn", "color": "white", "speed": 1.1, "hop": 0.0, "height": 0.5},
+	{"type": "pawn", "color": "black", "speed": 0.9, "hop": 0.0, "height": 0.5},
+	{"type": "bishop", "color": "white", "speed": 1.25, "hop": 0.0, "height": 0.58},
+	{"type": "rook", "color": "black", "speed": 1.0, "hop": 0.0, "height": 0.56},
 ]
 ## Клетки улиц (по 2 в ширину): по ним NPC выбирают старт.
 const CITY_STREET_ROWS := [15, 16, 33, 34]
 const CITY_STREET_COLS := [11, 12, 35, 36]
+## Смена дня и ночи: полный цикл в секундах и стартовая фаза (0 — полдень).
+const DAY_NIGHT_CYCLE := 120.0
+const DAY_NIGHT_START := 0.12
 ## Плитка наклейки в меню: квадратный блок с картинкой.
 const STICKER_TILE_SIZE := 80.0
 const STICKER_ROTATE_STEP := 15.0
@@ -264,6 +267,14 @@ var _city_blocked: Array[Vector2i] = []
 ## Клетки-препятствия для маршрутов NPC (дома + лавка/гардероб/порталы).
 var _city_solid: Dictionary = {}
 var _city_rng := RandomNumberGenerator.new()
+## День и ночь: светила, небо и фонари.
+var _day_night_t := DAY_NIGHT_START
+var _sun: DirectionalLight3D
+var _fill_light: DirectionalLight3D
+var _world_env: Environment
+var _sky_mat: ProceduralSkyMaterial
+var _lamp_lights: Array[OmniLight3D] = []
+var _lamp_head_mat: StandardMaterial3D
 
 var _hover_following := false
 var _hover_origin: Dictionary = {}
@@ -346,6 +357,7 @@ func _process(delta: float) -> void:
 	_update_shop_roof(delta)
 	_update_wardrobe_roof(delta)
 	_update_city_npcs(delta)
+	_update_day_night(delta)
 
 
 # ------------------------------------------------------------------ движение
@@ -605,6 +617,7 @@ func _build_lights() -> void:
 	sun.shadow_blur = 1.5
 	sun.light_angular_distance = 1.2
 	add_child(sun)
+	_sun = sun
 
 	var fill := DirectionalLight3D.new()
 	fill.name = "FillLight"
@@ -614,6 +627,7 @@ func _build_lights() -> void:
 	fill.light_energy = 0.45
 	fill.shadow_enabled = false
 	add_child(fill)
+	_fill_light = fill
 
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -649,6 +663,9 @@ func _build_lights() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_world_env = env
+	_sky_mat = sky_mat
+	_apply_day_night(_day_night_t)
 
 
 # ---------------------------------------------------------------------- HUD
@@ -2496,45 +2513,104 @@ func _build_house(city: Node3D, spec: Array) -> void:
 	city.add_child(door)
 
 
+func _add_street_lamp(city: Node3D, base: Vector3, pole_mat: StandardMaterial3D) -> void:
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.035
+	pm.bottom_radius = 0.06
+	pm.height = 2.2
+	pm.radial_segments = 10
+	pole.mesh = pm
+	pole.material_override = pole_mat
+	pole.position = base + Vector3(0.0, 1.1, 0.0)
+	city.add_child(pole)
+	var arm := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(0.5, 0.04, 0.04)
+	arm.mesh = am
+	arm.material_override = pole_mat
+	arm.position = base + Vector3(0.22, 2.2, 0.0)
+	city.add_child(arm)
+	var head := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.13
+	hm.height = 0.26
+	hm.radial_segments = 12
+	hm.rings = 6
+	head.mesh = hm
+	head.material_override = _lamp_head_mat
+	head.position = base + Vector3(0.44, 2.12, 0.0)
+	city.add_child(head)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.76, 0.42)
+	light.light_energy = 0.0
+	light.omni_range = 5.0
+	light.omni_attenuation = 1.4
+	light.shadow_enabled = false
+	light.position = base + Vector3(0.44, 2.0, 0.0)
+	city.add_child(light)
+	_lamp_lights.append(light)
+
+
+## Фонари вдоль всех четырёх улиц: по обе стороны, через каждые 11 клеток.
 func _build_street_lamps(city: Node3D) -> void:
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.albedo_color = Color(0.12, 0.12, 0.14)
 	pole_mat.metallic = 0.6
 	pole_mat.roughness = 0.4
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(1.0, 0.85, 0.55)
-	head_mat.emission_enabled = true
-	head_mat.emission = Color(1.0, 0.78, 0.42)
-	head_mat.emission_energy_multiplier = 1.8
+	_lamp_head_mat = StandardMaterial3D.new()
+	_lamp_head_mat.albedo_color = Color(1.0, 0.85, 0.55)
+	_lamp_head_mat.emission_enabled = true
+	_lamp_head_mat.emission = Color(1.0, 0.78, 0.42)
+	_lamp_head_mat.emission_energy_multiplier = 0.3
 	for zc in CITY_STREET_Z:
-		for xc in CITY_STREET_X:
-			var base := Vector3(float(xc) + 1.15, 0.0, float(zc) + 1.15)
-			var pole := MeshInstance3D.new()
-			var pm := CylinderMesh.new()
-			pm.top_radius = 0.035
-			pm.bottom_radius = 0.055
-			pm.height = 1.8
-			pm.radial_segments = 10
-			pole.mesh = pm
-			pole.material_override = pole_mat
-			pole.position = base + Vector3(0.0, 0.9, 0.0)
-			city.add_child(pole)
-			var head := MeshInstance3D.new()
-			var hm := SphereMesh.new()
-			hm.radius = 0.12
-			hm.height = 0.24
-			hm.radial_segments = 12
-			hm.rings = 6
-			head.mesh = hm
-			head.material_override = head_mat
-			head.position = base + Vector3(0.0, 1.86, 0.0)
-			city.add_child(head)
-			var light := OmniLight3D.new()
-			light.light_color = Color(1.0, 0.78, 0.45)
-			light.light_energy = 0.7
-			light.omni_range = 3.2
-			light.position = base + Vector3(0.0, 1.75, 0.0)
-			city.add_child(light)
+		for i in 5:
+			var x := -22.0 + float(i) * 11.0
+			var side := 1.0 if i % 2 == 0 else -1.0
+			_add_street_lamp(city, Vector3(x, 0.0, float(zc) + 1.05 * side), pole_mat)
+	for xc in CITY_STREET_X:
+		for i in 5:
+			var z := -22.0 + float(i) * 11.0
+			var side := 1.0 if i % 2 == 0 else -1.0
+			_add_street_lamp(city, Vector3(float(xc) + 1.05 * side, 0.0, z), pole_mat)
+
+
+## Плавно ведёт сутки: солнце, небо, туман, фонари.
+func _update_day_night(delta: float) -> void:
+	_day_night_t = fposmod(_day_night_t + delta / DAY_NIGHT_CYCLE, 1.0)
+	_apply_day_night(_day_night_t)
+
+
+func _apply_day_night(t: float) -> void:
+	if _sun == null or _sky_mat == null or _world_env == null:
+		return
+	# 0 — полдень, 0.25 — закат, 0.5 — полночь, 0.75 — рассвет.
+	var sun_h: float = cos(t * TAU)
+	var day: float = smoothstep(-0.12, 0.32, sun_h)
+	var night: float = 1.0 - day
+	_sun.rotation_degrees = Vector3(-18.0 - 42.0 * sun_h, 35.0 + t * 360.0, 0.0)
+	_sun.light_color = Color(0.98, 0.72, 0.48).lerp(Color(0.98, 0.92, 0.80), day)
+	_sun.light_energy = 0.12 + 1.13 * day
+	_fill_light.light_color = Color(0.30, 0.42, 0.78).lerp(Color(0.48, 0.62, 1.0), day)
+	_fill_light.light_energy = 0.16 + 0.29 * day
+	_sky_mat.sky_top_color = Color(0.02, 0.03, 0.09).lerp(Color(0.18, 0.34, 0.62), day)
+	_sky_mat.sky_horizon_color = Color(0.10, 0.11, 0.18).lerp(Color(0.86, 0.58, 0.40), day)
+	_sky_mat.ground_bottom_color = Color(0.015, 0.015, 0.03).lerp(Color(0.035, 0.03, 0.05), day)
+	_sky_mat.ground_horizon_color = Color(0.07, 0.07, 0.11).lerp(Color(0.55, 0.34, 0.26), day)
+	_world_env.ambient_light_energy = 0.16 + 0.39 * day
+	_world_env.fog_light_color = Color(0.07, 0.08, 0.14).lerp(Color(0.55, 0.38, 0.34), day)
+	_world_env.fog_density = 0.02 - 0.008 * day
+	for l in _lamp_lights:
+		l.light_energy = 1.35 * night
+	if _lamp_head_mat != null:
+		_lamp_head_mat.emission_energy_multiplier = 0.25 + 3.0 * night
+
+
+## Высота земли в клетке: улицы чуть приподняты над клетками доски.
+func _city_cell_ground_y(c: Vector2i) -> float:
+	if c.y in CITY_STREET_ROWS or c.x in CITY_STREET_COLS:
+		return CITY_STREET_Y
+	return 0.0
 
 
 func _npc_model_path(piece_type: String, color_name: String) -> String:
@@ -2559,7 +2635,8 @@ func _build_city_npcs(city: Node3D) -> void:
 	for spec in CITY_NPC_SPECS:
 		var start_cell := _city_random_street_cell()
 		var holder := Node3D.new()
-		holder.position = _cell_center(start_cell) + Vector3(0.0, 0.02, 0.0)
+		holder.position = _cell_center(start_cell)
+		holder.position.y = _city_cell_ground_y(start_cell)
 		city.add_child(holder)
 		var model: Node3D = (load(_npc_model_path(spec["type"], spec["color"])) as PackedScene).instantiate()
 		holder.add_child(model)
@@ -2612,7 +2689,8 @@ func _update_city_npcs(delta: float) -> void:
 		var from_p := _cell_center(from_c)
 		var to_p := _cell_center(to_c)
 		var pos := from_p.lerp(to_p, t)
-		pos.y = 0.02 + sin(t * PI) * float(n["hop"])
+		var ground: float = lerpf(_city_cell_ground_y(from_c), _city_cell_ground_y(to_c), t)
+		pos.y = ground + sin(t * PI) * float(n["hop"])
 		var node: Node3D = n["node"]
 		node.position = pos
 		var want_yaw: float = atan2(to_p.x - from_p.x, to_p.z - from_p.z)
