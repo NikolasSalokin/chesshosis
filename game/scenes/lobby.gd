@@ -3033,20 +3033,25 @@ func _add_castle_walker(parent: Node3D, model_path: String, height: float, tint:
 
 
 func _build_castle_npcs(city: Node3D) -> void:
-	# Король сидит на троне в тронном зале, лицом к воротам (+Z).
-	var seat_top: float = 0.89 * CASTLE_SCALE.y
+	# Король «сидит» на троне: ноги на верхней грани подушки (0.88 в модели
+	# × масштаб 0.8), лицом к воротам (+Z).
+	var seat_top: float = 0.88 * CASTLE_SCALE.y + 0.005
 	var king_pos := _castle_world(0.0, -3.42, 0.0)
-	king_pos.y = seat_top - 0.10
+	king_pos.y = seat_top
 	_castle_king = _spawn_castle_model(city, "res://assets/models/white/king_white.glb",
 		0.54, Color.WHITE, king_pos, 0.0)
 	_castle_king.name = "CastleKing"
-	# Двое стражников у входа в замок (внутри, по бокам от ворот).
+	# Двое стражников у входа в замок (внутри, по бокам от ворот),
+	# стоят лицом друг к другу.
 	for i in 2:
 		var guard_cell := Vector2i(22 + i * 2, 12)
 		var gp := _cell_center(guard_cell)
 		gp.y = CASTLE_GROUND_Y
+		# Модель коня смотрит по локальной +X, поэтому yaw 0 — лицом вправо
+		# (на второго стражника), PI — лицом влево.
+		var guard_yaw: float = 0.0 if i == 0 else PI
 		var guard := _spawn_castle_model(city, "res://assets/models/black/knight_black.glb",
-			0.58, Color.WHITE, gp, 0.0)
+			0.58, Color.WHITE, gp, guard_yaw)
 		guard.name = "CastleGuard%d" % (i + 1)
 	# Принцесса неспешно ходит по спальне (столбец 17 занят кроватью).
 	_add_castle_walker(city, "res://assets/models/white/queen_white.glb", 0.52,
