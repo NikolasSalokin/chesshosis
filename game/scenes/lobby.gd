@@ -166,14 +166,17 @@ const CASTLE_BLOCKED_CELLS := [
 	Vector2i(21, 14), Vector2i(22, 14), Vector2i(24, 14), Vector2i(25, 14),
 	Vector2i(29, 14), Vector2i(30, 14),
 ]
-## NPC-фигуры на улицах: тип, цвет, скорость (клеток/с), высота прыжка на клетку, рост.
+## Время одного прыжка NPC на соседнюю клетку — одинаковое для всех.
+const CITY_NPC_HOP_TIME := 0.5
+## NPC-фигуры на улицах: тип, цвет, пауза на клетке (мин/макс, с), высота прыжка, рост.
+## Разница в «скорости» — только в том, сколько фигура отдыхает на клетке.
 const CITY_NPC_SPECS := [
-	{"type": "knight", "color": "white", "speed": 2.0, "hop": 0.34, "height": 0.62},
-	{"type": "knight", "color": "black", "speed": 1.45, "hop": 0.30, "height": 0.62},
-	{"type": "pawn", "color": "white", "speed": 1.15, "hop": 0.16, "height": 0.5},
-	{"type": "pawn", "color": "black", "speed": 0.65, "hop": 0.14, "height": 0.5},
-	{"type": "bishop", "color": "white", "speed": 0.9, "hop": 0.22, "height": 0.58},
-	{"type": "rook", "color": "black", "speed": 0.7, "hop": 0.12, "height": 0.56},
+	{"type": "knight", "color": "white", "pause_min": 0.0, "pause_max": 0.1, "hop": 0.34, "height": 0.62},
+	{"type": "knight", "color": "black", "pause_min": 0.1, "pause_max": 0.3, "hop": 0.30, "height": 0.62},
+	{"type": "pawn", "color": "white", "pause_min": 0.25, "pause_max": 0.6, "hop": 0.16, "height": 0.5},
+	{"type": "pawn", "color": "black", "pause_min": 0.6, "pause_max": 1.5, "hop": 0.14, "height": 0.5},
+	{"type": "bishop", "color": "white", "pause_min": 0.35, "pause_max": 0.9, "hop": 0.22, "height": 0.58},
+	{"type": "rook", "color": "black", "pause_min": 0.5, "pause_max": 1.2, "hop": 0.12, "height": 0.56},
 ]
 ## Клетки улиц (по 2 в ширину): по ним NPC выбирают старт.
 const CITY_STREET_ROWS := [15, 16, 33, 34]
@@ -2406,7 +2409,7 @@ func _city_walkable(c: Vector2i) -> bool:
 
 ## Поиск пути по клеткам (BFS, 4 направления) в обход препятствий.
 ## Возвращает массив клеток от from до to включительно; пустой — пути нет.
-func _city_find_path(from: Vector2i, to: Vector2i) -> Array:
+func _city_find_path(from: Vector2i, to: Vector2i, avoid: Dictionary = {}) -> Array:
 	if not _city_walkable(from) or not _city_walkable(to):
 		return []
 	if from == to:
@@ -2422,6 +2425,8 @@ func _city_find_path(from: Vector2i, to: Vector2i) -> Array:
 			var nxt: Vector2i = cur + d
 			if not _city_walkable(nxt) or prev.has(nxt):
 				continue
+			if nxt != to and avoid.has(nxt):
+				continue
 			prev[nxt] = cur
 			if nxt == to:
 				var path: Array = [to]
@@ -2434,21 +2439,51 @@ func _city_find_path(from: Vector2i, to: Vector2i) -> Array:
 	return []
 
 
+## Клетки, которые NPC занимает прямо сейчас: пока он в прыжке — исходную
+## и целевую (чтобы никто не входил в них и не проходил навстречу).
+func _city_npc_occupies(n: Dictionary) -> Array:
+	if bool(n.get("hopping", false)):
+		return [n["from"], n["to"]]
+	return [n["cell"]]
+
+
+## Свободна ли клетка для данного NPC: на ней не стоит и в неё не прыгает
+## никакая другая фигура.
+func _city_cell_free_for(n: Dictionary, target: Vector2i) -> bool:
+	for m in _npcs:
+		if m == n:
+			continue
+		if target in _city_npc_occupies(m):
+			return false
+	return true
+
+
 ## Случайная цель на карте, до которой есть путь; маршрут каждый раз новый.
-func _city_assign_route(n: Dictionary) -> void:
+## avoid_others — не прокладывать путь через клетки, занятые другими NPC.
+func _city_assign_route(n: Dictionary, avoid_others: bool = false) -> void:
 	var start_cell: Vector2i = n["cell"]
+	if bool(n.get("hopping", false)):
+		start_cell = n["to"]
 	var prev_target: Vector2i = n.get("target", Vector2i(-1, -1))
+	var avoid := {}
+	if avoid_others:
+		for m in _npcs:
+			if m == n:
+				continue
+			for oc in _city_npc_occupies(m):
+				avoid[oc] = true
 	for _attempt in 80:
 		var target := Vector2i(
 			_city_rng.randi_range(0, COLS - 1),
 			_city_rng.randi_range(0, ROWS - 1))
 		if target == start_cell or target == prev_target or not _city_walkable(target):
 			continue
-		var path: Array = _city_find_path(start_cell, target)
+		if avoid.has(target):
+			continue
+		var path: Array = _city_find_path(start_cell, target, avoid)
 		if path.size() > 1:
 			n["path"] = path
 			n["path_idx"] = 1
-			n["step_t"] = 0.0
 			n["target"] = target
 			return
 	# Запасной вариант: шаг в случайную свободную соседнюю клетку.
@@ -2456,10 +2491,9 @@ func _city_assign_route(n: Dictionary) -> void:
 	dirs.shuffle()
 	for d in dirs:
 		var step: Vector2i = start_cell + d
-		if _city_walkable(step):
+		if _city_walkable(step) and not avoid.has(step):
 			n["path"] = [start_cell, step]
 			n["path_idx"] = 1
-			n["step_t"] = 0.0
 			n["target"] = step
 			return
 
@@ -2712,54 +2746,95 @@ func _build_city_npcs(city: Node3D) -> void:
 				-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
 		var n := {
 			"node": holder, "cell": start_cell, "path": [start_cell], "path_idx": 1,
-			"step_t": 0.0, "speed": float(spec["speed"]), "hop": float(spec["hop"]),
+			"step_t": 0.0, "hopping": false, "from": start_cell, "to": start_cell,
+			"hop": float(spec["hop"]), "pause_min": float(spec["pause_min"]),
+			"pause_max": float(spec["pause_max"]),
+			"wait": _city_rng.randf_range(0.0, 1.2), "blocked_t": 0.0,
 			"face_yaw": 0.0,
 		}
 		_city_assign_route(n)
 		_npcs.append(n)
 
 
-## NPC идут от клетки к клетке по случайному маршруту (BFS в обход домов),
-## на каждом шаге подпрыгивая; дойдя до цели, выбирают новый маршрут.
-func _update_city_npcs(delta: float) -> void:
-	for n in _npcs:
-		var path: Array = n["path"]
-		var idx: int = n["path_idx"]
-		if idx >= path.size():
-			_city_assign_route(n)
-			path = n["path"]
-			idx = n["path_idx"]
-		if idx >= path.size():
-			continue
-		n["step_t"] = float(n["step_t"]) + delta * float(n["speed"])
-		var guard := 0
-		while float(n["step_t"]) >= 1.0 and guard < 8:
-			guard += 1
-			n["step_t"] = float(n["step_t"]) - 1.0
-			n["cell"] = path[idx]
-			idx += 1
-			if idx >= path.size():
-				_city_assign_route(n)
-				path = n["path"]
-				idx = n["path_idx"]
-				n["step_t"] = 0.0
-				break
-			n["path_idx"] = idx
-		if idx >= path.size():
-			continue
-		var from_c: Vector2i = path[idx - 1]
-		var to_c: Vector2i = path[idx]
+## Анимация положения NPC: в прыжке — дуга между клетками, на паузе — стоит.
+func _place_city_npc(n: Dictionary, _delta: float) -> void:
+	var node: Node3D = n["node"]
+	if bool(n["hopping"]):
+		var from_c: Vector2i = n["from"]
+		var to_c: Vector2i = n["to"]
 		var t: float = clampf(float(n["step_t"]), 0.0, 1.0)
 		var from_p := _cell_center(from_c)
 		var to_p := _cell_center(to_c)
 		var pos := from_p.lerp(to_p, t)
 		var ground: float = lerpf(_city_cell_ground_y(from_c), _city_cell_ground_y(to_c), t)
 		pos.y = ground + sin(t * PI) * float(n["hop"])
-		var node: Node3D = n["node"]
 		node.position = pos
-		var want_yaw: float = atan2(to_p.x - from_p.x, to_p.z - from_p.z)
-		n["face_yaw"] = lerp_angle(float(n["face_yaw"]), want_yaw, clampf(delta * 12.0, 0.0, 1.0))
 		node.rotation.y = float(n["face_yaw"])
+		return
+	var cell: Vector2i = n["cell"]
+	var stand := _cell_center(cell)
+	stand.y = _city_cell_ground_y(cell)
+	node.position = stand
+	node.rotation.y = float(n["face_yaw"])
+
+
+## NPC идут от клетки к клетке по случайному маршруту (BFS в обход домов).
+## Прыжок у всех одинаковый по времени (CITY_NPC_HOP_TIME); разница в скорости —
+## только в паузе на клетке (у каждого NPC своя). В клетку, занятую другой
+## фигурой или в которую та прыгает, NPC не заходит — сквозь друг друга не ходят.
+func _update_city_npcs(delta: float) -> void:
+	for n in _npcs:
+		if bool(n["hopping"]):
+			n["step_t"] = float(n["step_t"]) + delta / CITY_NPC_HOP_TIME
+			if float(n["step_t"]) >= 1.0:
+				n["cell"] = n["to"]
+				n["hopping"] = false
+				n["step_t"] = 0.0
+				n["path_idx"] = int(n["path_idx"]) + 1
+				n["wait"] = _city_rng.randf_range(
+					float(n["pause_min"]), float(n["pause_max"]))
+				n["blocked_t"] = 0.0
+				_place_city_npc(n, delta)
+				continue
+		if not bool(n["hopping"]):
+			if float(n["wait"]) > 0.0:
+				n["wait"] = maxf(0.0, float(n["wait"]) - delta)
+			else:
+				var path: Array = n["path"]
+				if int(n["path_idx"]) >= path.size():
+					_city_assign_route(n, true)
+					path = n["path"]
+				if int(n["path_idx"]) < path.size():
+					var from_c: Vector2i = n["cell"]
+					var next_c: Vector2i = path[int(n["path_idx"])]
+					if _city_cell_free_for(n, next_c):
+						n["from"] = from_c
+						n["to"] = next_c
+						n["hopping"] = true
+						n["step_t"] = 0.0
+						n["blocked_t"] = 0.0
+						var fp := _cell_center(from_c)
+						var tp := _cell_center(next_c)
+						n["face_yaw"] = atan2(tp.x - fp.x, tp.z - fp.z)
+					else:
+						# Другой NPC занял следующую клетку: ждём и при
+						# затяжке перестраиваем маршрут в обход занятых.
+						n["blocked_t"] = float(n["blocked_t"]) + delta
+						if float(n["blocked_t"]) >= 0.25:
+							_city_assign_route(n, true)
+							n["blocked_t"] = 0.0
+							path = n["path"]
+							if int(n["path_idx"]) < path.size():
+								var alt: Vector2i = path[int(n["path_idx"])]
+								if _city_cell_free_for(n, alt):
+									n["from"] = n["cell"]
+									n["to"] = alt
+									n["hopping"] = true
+									n["step_t"] = 0.0
+									var fp2 := _cell_center(n["cell"])
+									var tp2 := _cell_center(alt)
+									n["face_yaw"] = atan2(tp2.x - fp2.x, tp2.z - fp2.z)
+		_place_city_npc(n, delta)
 
 
 # ------------------------------------------------------------------- замок
@@ -2913,29 +2988,47 @@ func _spawn_castle_model(parent: Node3D, model_path: String, height: float,
 	return holder
 
 
-func _castle_pick_next(from: Vector2i, prev: Vector2i, cells: Array) -> Vector2i:
+func _castle_cell_occupied(n: Dictionary, target: Vector2i) -> bool:
+	for m in _castle_npcs:
+		if m == n:
+			continue
+		if bool(m["hopping"]):
+			if m["from"] == target or m["to"] == target:
+				return true
+		elif m["from"] == target:
+			return true
+	return false
+
+
+func _castle_pick_next(from: Vector2i, prev: Vector2i, cells: Array,
+		self_n: Dictionary = {}) -> Vector2i:
 	var options: Array = []
-	for c in cells:
-		if absi(c.x - from.x) + absi(c.y - from.y) == 1 and c != prev:
-			options.append(c)
-	if options.is_empty():
+	for pass_i in 2:
 		for c in cells:
-			if absi(c.x - from.x) + absi(c.y - from.y) == 1:
-				options.append(c)
+			if absi(c.x - from.x) + absi(c.y - from.y) != 1:
+				continue
+			if pass_i == 0 and c == prev:
+				continue
+			if not self_n.is_empty() and _castle_cell_occupied(self_n, c):
+				continue
+			options.append(c)
+		if not options.is_empty():
+			break
 	if options.is_empty():
 		return from
 	return options[_city_rng.randi_range(0, options.size() - 1)]
 
 
 func _add_castle_walker(parent: Node3D, model_path: String, height: float, tint: Color,
-		cells: Array, speed: float, hop: float, start_cell: Vector2i) -> void:
+		cells: Array, hop: float, pause_min: float, pause_max: float,
+		start_cell: Vector2i) -> void:
 	var p := _cell_center(start_cell)
 	p.y = CASTLE_GROUND_Y
 	var holder := _spawn_castle_model(parent, model_path, height, tint, p, 0.0)
-	var next_cell := _castle_pick_next(start_cell, start_cell, cells)
 	_castle_npcs.append({
-		"node": holder, "cells": cells, "from": start_cell, "to": next_cell,
-		"t": 0.0, "speed": speed, "hop": hop, "wait": 0.0, "face_yaw": 0.0,
+		"node": holder, "cells": cells, "from": start_cell, "to": start_cell,
+		"hopping": false, "step_t": 0.0, "hop": hop, "wait": 0.0,
+		"pause_min": pause_min, "pause_max": pause_max, "face_yaw": 0.0,
 	})
 
 
@@ -2959,45 +3052,60 @@ func _build_castle_npcs(city: Node3D) -> void:
 	_add_castle_walker(city, "res://assets/models/white/queen_white.glb", 0.52,
 		Color(1.0, 0.62, 0.82),
 		[Vector2i(18, 11), Vector2i(19, 11), Vector2i(18, 12), Vector2i(19, 12)],
-		0.5, 0.10, Vector2i(18, 11))
-	# Прислуга — две пешки в комнате прислуги, разной резвости.
+		0.10, 0.15, 0.6, Vector2i(18, 11))
+	# Прислуга — две пешки в комнате прислуги, разной выдержки на клетке.
 	var servant_cells := [Vector2i(18, 8), Vector2i(19, 8), Vector2i(18, 9), Vector2i(19, 9)]
 	_add_castle_walker(city, "res://assets/models/white/pawn_white.glb", 0.46,
-		Color(0.86, 0.78, 0.60), servant_cells, 0.75, 0.12, Vector2i(18, 8))
+		Color(0.86, 0.78, 0.60), servant_cells, 0.12, 0.25, 0.75, Vector2i(18, 8))
 	_add_castle_walker(city, "res://assets/models/white/pawn_white.glb", 0.46,
-		Color(0.72, 0.80, 0.92), servant_cells, 0.55, 0.12, Vector2i(19, 9))
+		Color(0.72, 0.80, 0.92), servant_cells, 0.12, 0.6, 1.4, Vector2i(19, 9))
 	# Стражник ходит по комнате стражи.
 	_add_castle_walker(city, "res://assets/models/black/knight_black.glb", 0.56,
-		Color.WHITE, [Vector2i(28, 11), Vector2i(28, 12)], 0.85, 0.10, Vector2i(28, 11))
+		Color.WHITE, [Vector2i(28, 11), Vector2i(28, 12)], 0.10, 0.3, 0.9,
+		Vector2i(28, 11))
 
 
 func _update_castle_npcs(delta: float) -> void:
 	for n in _castle_npcs:
 		var holder: Node3D = n["node"]
-		var wait: float = float(n["wait"]) - delta
-		if wait > 0.0:
-			n["wait"] = wait
-			continue
-		n["wait"] = 0.0
+		if bool(n["hopping"]):
+			n["step_t"] = float(n["step_t"]) + delta / CITY_NPC_HOP_TIME
+			if float(n["step_t"]) >= 1.0:
+				n["from"] = n["to"]
+				n["hopping"] = false
+				n["step_t"] = 0.0
+				n["wait"] = _city_rng.randf_range(
+					float(n["pause_min"]), float(n["pause_max"]))
+		if not bool(n["hopping"]):
+			if float(n["wait"]) > 0.0:
+				n["wait"] = maxf(0.0, float(n["wait"]) - delta)
+				var rest := _cell_center(n["from"])
+				rest.y = CASTLE_GROUND_Y
+				holder.position = rest
+				holder.rotation.y = float(n["face_yaw"])
+				continue
+			var next_cell: Vector2i = _castle_pick_next(
+				n["from"], n["from"], n["cells"], n)
+			if next_cell == n["from"]:
+				var hold := _cell_center(n["from"])
+				hold.y = CASTLE_GROUND_Y
+				holder.position = hold
+				continue
+			n["to"] = next_cell
+			n["hopping"] = true
+			n["step_t"] = 0.0
+			var fp := _cell_center(n["from"])
+			var tp := _cell_center(next_cell)
+			n["face_yaw"] = atan2(tp.x - fp.x, tp.z - fp.z)
 		var from_c: Vector2i = n["from"]
 		var to_c: Vector2i = n["to"]
-		var t: float = clampf(float(n["t"]) + delta * float(n["speed"]), 0.0, 1.0)
+		var t: float = clampf(float(n["step_t"]), 0.0, 1.0)
 		var from_p := _cell_center(from_c)
 		var to_p := _cell_center(to_c)
 		var pos := from_p.lerp(to_p, t)
 		pos.y = CASTLE_GROUND_Y + sin(t * PI) * float(n["hop"])
 		holder.position = pos
-		var want_yaw: float = atan2(to_p.x - from_p.x, to_p.z - from_p.z)
-		n["face_yaw"] = lerp_angle(float(n["face_yaw"]), want_yaw, clampf(delta * 10.0, 0.0, 1.0))
 		holder.rotation.y = float(n["face_yaw"])
-		if t >= 1.0:
-			n["from"] = to_c
-			n["to"] = _castle_pick_next(to_c, from_c, n["cells"])
-			n["t"] = 0.0
-			if _city_rng.randf() < 0.4:
-				n["wait"] = _city_rng.randf_range(0.4, 1.8)
-		else:
-			n["t"] = t
 
 
 func _prepare_roof_materials(root: Node, meshes: Array, mats: Array) -> void:

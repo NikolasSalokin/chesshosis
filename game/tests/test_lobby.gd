@@ -137,45 +137,81 @@ func _init() -> void:
 			if not bool(lobby.call("_city_walkable", c)):
 				bfs_ok = false
 		_check(bfs_ok, "маршрут BFS обходит дома и препятствия")
-		var route_changed := true
+		# Общий прогон: все NPC идут одновременно; проверяем шаги, смену
+		# маршрутов, одинаковое время прыжка, свои паузы и отсутствие проходов
+		# сквозь друг друга.
 		var steps_ok := true
-		for n in npcs:
-			var routes := {}
-			routes[str(n["path"])] = true
-			for _i in 600:
-				var before: Vector2i = n["cell"]
-				lobby.call("_update_city_npcs", 0.25)
-				var cc: Vector2i = n["cell"]
-				if cc != before and absi(cc.x - before.x) + absi(cc.y - before.y) != 1:
-					steps_ok = false
-				if not bool(lobby.call("_city_walkable", cc)):
-					steps_ok = false
-				routes[str(n["path"])] = true
-			if routes.size() < 2:
-				route_changed = false
+		var routes_ok := true
+		var uniform_hop := true
+		var pause_ok := true
+		var no_overlap := true
+		var jumps_ok := true
+		var grounded_ok := true
+		var hop_time: float = float(lobby.get("CITY_NPC_HOP_TIME"))
+		var route_sets: Array = []
+		var pause_ranges := {}
+		var jump_peak: Array = []
+		var pause_values: Array = []
+		for i in npcs.size():
+			route_sets.append({})
+			jump_peak.append(0.0)
+			pause_values.append([])
+			pause_ranges["%s..%s" % [str(npcs[i]["pause_min"]), str(npcs[i]["pause_max"])]] = true
+		for i in npcs.size():
+			route_sets[i][str(npcs[i]["path"])] = true
+		for _tick in 2400:
+			var before_cell: Array = []
+			var before_step: Array = []
+			var before_hopping: Array = []
+			for n in npcs:
+				before_cell.append(n["cell"])
+				before_step.append(float(n["step_t"]))
+				before_hopping.append(bool(n["hopping"]))
+			lobby.call("_update_city_npcs", 0.05)
+			var seen := {}
+			for i in npcs.size():
+				var n: Dictionary = npcs[i]
+				route_sets[i][str(n["path"])] = true
+				if n["cell"] != before_cell[i]:
+					var a: Vector2i = before_cell[i]
+					var b: Vector2i = n["cell"]
+					if absi(a.x - b.x) + absi(a.y - b.y) != 1:
+						steps_ok = false
+					if not bool(lobby.call("_city_walkable", b)):
+						steps_ok = false
+				if bool(before_hopping[i]) and bool(n["hopping"]):
+					var inc: float = float(n["step_t"]) - float(before_step[i])
+					if absf(inc - 0.05 / hop_time) > 0.0001:
+						uniform_hop = false
+				if bool(before_hopping[i]) and not bool(n["hopping"]):
+					var w: float = float(n["wait"])
+					if w < float(n["pause_min"]) - 0.0001 or w > float(n["pause_max"]) + 0.0001:
+						pause_ok = false
+					pause_values[i].append(w)
+				var node: Node3D = n["node"]
+				if bool(n["hopping"]):
+					jump_peak[i] = maxf(jump_peak[i], node.position.y)
+				elif node.position.y > 0.011:
+					grounded_ok = false
+				for oc in lobby.call("_city_npc_occupies", n):
+					if seen.has(oc):
+						no_overlap = false
+					seen[oc] = i
+		for i in npcs.size():
+			if route_sets[i].size() < 2:
+				routes_ok = false
+			if jump_peak[i] < 0.08:
+				jumps_ok = false
+			if pause_values[i].size() < 5:
+				pause_ok = false
 		_check(steps_ok, "NPC шагают только по одной клетке за шаг и не заходят в дома")
-		_check(route_changed, "у каждого NPC маршрут со временем меняется")
-		var grounded := true
-		var jumps := true
-		var speeds := {}
-		for n in npcs:
-			speeds[float(n["speed"])] = true
-			if float(n["hop"]) <= 0.0:
-				jumps = false
-			n["step_t"] = 0.0
-		lobby.call("_update_city_npcs", 0.0)
-		for n in npcs:
-			if (n["node"] as Node3D).position.y > 0.01:
-				grounded = false
-		for n in npcs:
-			n["step_t"] = 0.5
-		lobby.call("_update_city_npcs", 0.0)
-		for n in npcs:
-			if (n["node"] as Node3D).position.y < 0.05:
-				jumps = false
-		_check(grounded, "в начале шага NPC стоят на доске, а не левитируют")
-		_check(jumps, "все уличные NPC прыгают на шаг (а не скользят)")
-		_check(speeds.size() >= 4, "у NPC разная скорость (вариантов: %d)" % speeds.size())
+		_check(routes_ok, "у каждого NPC маршрут со временем меняется")
+		_check(grounded_ok, "на паузе NPC стоят на доске, а не левитируют")
+		_check(jumps_ok, "все уличные NPC прыгают на шаг (а не скользят)")
+		_check(uniform_hop, "все NPC прыгают за одинаковое время (%.2f с)" % hop_time)
+		_check(pause_ok and pause_ranges.size() >= 4,
+			"у каждого NPC своя пауза на клетке (вариантов: %d)" % pause_ranges.size())
+		_check(no_overlap, "маршруты NPC не пересекаются: фигуры не проходят сквозь друг друга")
 		var lamps: Array = lobby.get("_lamp_lights")
 		_check(lamps.size() >= 16, "вдоль улиц расставлены фонари (есть %d)" % lamps.size())
 		var saved_dn: float = lobby.get("_day_night_t")
@@ -213,18 +249,32 @@ func _init() -> void:
 		var solid: Dictionary = lobby.get("_city_solid")
 		_check(solid.has(Vector2i(23, 11)), "уличные NPC не заходят внутрь замка")
 		var castle_ok := true
+		var castle_overlap := false
+		var castle_hopped: Array = []
 		for n in cn:
-			var cells: Array = n["cells"]
-			var n_hop := false
-			for _i in 300:
-				lobby.call("_update_castle_npcs", 0.1)
+			castle_hopped.append(false)
+		for _tick in 600:
+			lobby.call("_update_castle_npcs", 0.05)
+			var seen_c := {}
+			for i in cn.size():
+				var n: Dictionary = cn[i]
+				var cells: Array = n["cells"]
 				if not (n["from"] in cells) or not (n["to"] in cells):
 					castle_ok = false
 				if (n["node"] as Node3D).position.y > 0.05:
-					n_hop = true
-			if not n_hop:
+					castle_hopped[i] = true
+				var occ: Array = [n["to"]] if bool(n["hopping"]) else [n["from"]]
+				if bool(n["hopping"]):
+					occ = [n["from"], n["to"]]
+				for c in occ:
+					if seen_c.has(c):
+						castle_overlap = true
+					seen_c[c] = i
+		for h in castle_hopped:
+			if not bool(h):
 				castle_ok = false
-		_check(castle_ok, "персонажи замка ходят и прыгают только по клеткам своих комнат")
+		_check(castle_ok and not castle_overlap,
+			"персонажи замка ходят и прыгают только по клеткам своих комнат и не проходят сквозь друг друга")
 		var clights: Array = lobby.get("_castle_lights")
 		lobby.call("_apply_day_night", 0.5)
 		var castle_lit := 0
